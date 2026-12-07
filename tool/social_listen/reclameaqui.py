@@ -22,6 +22,13 @@ import urllib.parse
 from .common import Record, Writer, log
 from .forums import html_text, http_json
 
+BRASILIA = "-03:00"  # the API gives local times without a zone: 14:59 for a complaint read at 18:09 UTC (07/12/2026)
+
+
+def _local(ts: str | None) -> str | None:
+    return ts + BRASILIA if ts and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:\d\d(\.\d+)?)?", ts) else ts
+
+
 SITE = "https://www.reclameaqui.com.br"
 SEARCH = "https://iosearch.reclameaqui.com.br/raichu-io-site-search-v1/companies/search/"
 READ = "https://api.reclameaqui.com.br/public-complaint-read-service/api"
@@ -70,7 +77,7 @@ def complaint_records(c: dict, company_name: str | None = None) -> list[Record]:
             id=cid,
             thread_url=url,
             thread_title=c.get("title"),
-            created=c.get("created"),
+            created=_local(c.get("created")),
             score=score,
             replies=sum(1 for i in inter if i.get("type") in ("ANSWER", "REPLY")),
             lang="pt",
@@ -104,7 +111,7 @@ def complaint_records(c: dict, company_name: str | None = None) -> list[Record]:
                 parent_id=cid,
                 thread_url=url,
                 thread_title=c.get("title"),
-                created=i.get("created"),
+                created=_local(i.get("created")),
                 lang="pt",
                 community=name,
                 via="public-api",

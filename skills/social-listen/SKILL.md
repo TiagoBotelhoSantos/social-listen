@@ -45,7 +45,9 @@ The first run installs itself (Python packages and a ~700 MB stealth browser, a 
 - `instagram --search "<term>" | <handle> ... | --urls <post-url> ... [--posts N] [--comments N]`
 - `login x` / `login instagram` : optional. Opens a visible browser window; the USER logs in once, by hand, with a secondary account, and closes it. Never type credentials for them. Only suggest it when the user needs X's full replies and search, or Instagram hashtag pages and replies.
 - `read <url>` : any page as markdown through the stealth browser (exit 3 = still blocked).
-- Every collecting command: `--out file.jsonl` (appends), `--keep-authors` (default pseudonymizes usernames). Video sources take `--no-whisper`. Default output: `./social-listen-data/`.
+- Every collecting command: `--out file.jsonl` (appends; what the file already has is not written again, so rerunning only adds new items), `--after` / `--before YYYY-MM-DD` (only items dated in the range, comments by their own date; use them when the user asks about a period, "lately" or "this year"), `--exclude "w1,w2"` (drops items and their threads that contain these words: use it for ambiguous terms, e.g. a brand that is also a common word), `--keep-authors` (default pseudonymizes usernames) or `--drop-authors`. Video sources take `--no-whisper`. Default output: `./social-listen-data/`. Reddit, TikTok and Instagram also take `--limit`.
+- `export <file.jsonl>` : a CSV copy next to it, for a user who wants a spreadsheet.
+- Exit status 1 means nothing was collected; stderr says why.
 
 Run long collections in the background. `topic` over every source takes 10 to 40 minutes; progress goes to stderr, the final line says how many records went where. One source that fails is logged and the others go on.
 
@@ -55,11 +57,13 @@ Search in the language of the people you want to hear, with the matching `--lang
 
 ## The file
 
-One JSON object per line, same fields on every source: `platform`, `type` (post/comment/video/article/review), `url`, `text`, `transcript` (videos, podcasts), `thread_title`, `thread_url`, `parent_id`, `author` (pseudonym `anon-…`; deleted accounts null; bots keep their name), `id`, `lang`, `created` (ISO UTC), `score` (upvotes, likes or stars), `replies`, `views`, `community` (subreddit, #tag, @profile, forum, app, company, site), `via` (how it was read), `extra`.
+One JSON object per line, same fields on every source: `platform`, `type` (post/comment/video/article/review), `url`, `text`, `transcript` (videos, podcasts), `thread_title`, `thread_url`, `parent_id`, `author` (pseudonym `anon-…`; deleted accounts null; bots keep their name; @mentions in text are pseudonymized too), `id`, `lang` (two letters, null where the source does not say), `created` (ISO UTC, or `YYYY-MM-DD` when only the day is known), `score` (upvotes, likes or stars), `replies`, `views`, `community` (subreddit, #tag, @profile, forum, app, company, site), `via` (how it was read), `query` (what it was collected for), `run`, `collected_at`, `extra`.
+
+Next to it, `<file>.runs.json` logs every run: command, version, options, records per source, errors, and what was left out (duplicates, outside the dates, excluded words). Read it before analyzing: it tells which sources failed or came back thin.
 
 ## Analyzing
 
-Read the file with a short Python script, never by pasting it whole. Count by platform and community first, drop empty texts, bots and duplicates, then read a sample of the most-liked items per platform before coding themes. Report what people say with short quotes, the share behind each theme and the n per platform. Quote without usernames. Say what the sample cannot show: who did not post, platform bias, search ranking, sources that came back thin.
+Read the file with a short Python script, never by pasting it whole. Count by platform and community first, drop empty texts, bots and near-duplicates (the same text posted twice), then read a sample of the most-liked items per platform before coding themes. Report what people say with short quotes, the share behind each theme and the n per platform. Quote without usernames, and paraphrase instead of quoting word for word when the community is small or the topic sensitive: an exact quote can be searched back to its author. Say what the sample cannot show: who did not post, platform bias, search ranking, sources that came back thin (from the runs log).
 
 ## Limits to tell the user
 

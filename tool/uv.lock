@@ -1681,12 +1681,13 @@ wheels = [
 
 [[package]]
 name = "social-listen"
-version = "0.3.1"
+version = "0.4.0"
 source = { editable = "." }
 dependencies = [
     { name = "beautifulsoup4" },
     { name = "camoufox", extra = ["geoip"] },
     { name = "curl-cffi" },
+    { name = "dateparser" },
     { name = "feedparser" },
     { name = "google-play-scraper" },
     { name = "lxml" },
@@ -1706,6 +1707,7 @@ requires-dist = [
     { name = "beautifulsoup4", specifier = ">=4.12" },
     { name = "camoufox", extras = ["geoip"], specifier = "==0.5.9" },
     { name = "curl-cffi", specifier = ">=0.10" },
+    { name = "dateparser", specifier = ">=1.2" },
     { name = "feedparser", specifier = ">=6.0" },
     { name = "google-play-scraper", specifier = ">=1.2" },
     { name = "lxml", specifier = ">=5.0" },

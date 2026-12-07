@@ -20,14 +20,25 @@ import time
 import urllib.parse
 from datetime import datetime
 
-from .common import Record, Writer, browser, iso, log
+from .common import Record, Writer, browser, fold, iso, log
 from .forums import http_json
 
 PLAY_ID = re.compile(r"^[a-zA-Z][\w]*(\.[\w]+)+$")
+COUNTRY_OF_LANG = {"pt": "br", "en": "us", "es": "es", "fr": "fr", "de": "de", "it": "it", "ja": "jp", "ko": "kr"}
+
+
+def named_like(apps: list[dict], query: str) -> list[dict]:
+    """The apps whose name shares a word with the query. A package id, a store id or a URL names one app: its hit.
+    A made-up name gets nothing (the App Store answers any term with some app)."""
+    if PLAY_ID.match(query) or re.fullmatch(r"\d{6,}", query) or "://" in query:
+        return apps[:1]
+    words = set(re.findall(r"\w{3,}", fold(query)))
+    return [a for a in apps if words & set(re.findall(r"\w{3,}", fold(a.get("title") or "")))]
 
 
 def _dt(v) -> str | None:
-    return v.isoformat() if isinstance(v, datetime) else iso(v)
+    # google-play-scraper builds dates with datetime.fromtimestamp: local wall-clock time without a zone
+    return v.astimezone().isoformat() if isinstance(v, datetime) else iso(v)
 
 
 # ---------- Google Play ----------
@@ -182,24 +193,29 @@ def collect(
     query: str,
     limit: int = 10,
     comments: int = 100,
-    country: str = "br",
-    lang: str = "pt",
+    country: str | None = None,
+    lang: str | None = None,
     apps: int = 3,
     stores: tuple[str, ...] = ("googleplay", "appstore"),
     sort: str = "newest",
     **_,
 ) -> None:
-    """`limit` reviews per app, for the `apps` best matches of `query` (an app name, a Play package or a store URL)."""
+    """`limit` reviews per app, for up to `apps` matches of `query` (an app name, a Play package or a store URL).
+    The store's country follows the language (pt: br, en: us...) unless given. Store search also returns other
+    apps (a search for Nubank gave Mercado Pago and Itaú on 07/12/2026): only apps whose name shares a word with
+    the query are read, or the first hit when none does."""
+    lang = (lang or "en").lower()
+    country = (country or COUNTRY_OF_LANG.get(lang, "us")).lower()
     if "googleplay" in stores:
         try:
-            for app in play_apps(query, lang, country, apps):
+            for app in named_like(play_apps(query, lang, country, apps), query):
                 n = collect_play(w, app, limit, lang, country, sort)
                 log(f"  googleplay {app['appId']} ({app['title']}): {n} reviews")
         except Exception as exc:
             log(f"  skipped googleplay {query!r}: {exc}")
     if "appstore" in stores:
         try:
-            for app in appstore_apps(query, country, apps):
+            for app in named_like(appstore_apps(query, country, apps), query):
                 n = collect_appstore(w, app, limit, country)
                 log(f"  appstore {app['appId']} ({app['title']}): {n} reviews")
         except Exception as exc:
@@ -207,8 +223,10 @@ def collect(
 
 
 def collect_urls(
-    w: Writer, urls: list[str], comments: int = 100, limit: int = 100, country: str = "br", lang: str = "pt"
+    w: Writer, urls: list[str], comments: int = 100, limit: int = 100, country: str | None = None, lang: str | None = None
 ) -> None:
+    lang = (lang or "en").lower()
+    country = (country or COUNTRY_OF_LANG.get(lang, "us")).lower()
     for url in urls:
         try:
             if "trustpilot.com" in url:

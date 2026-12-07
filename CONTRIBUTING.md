@@ -21,11 +21,12 @@ Run your working copy with `../scripts/social-listen <command>`. It uses its own
 |---|---|
 | `skills/social-listen/SKILL.md` | What Claude reads: when to use the tool, which command, how to analyze |
 | `scripts/social-listen` | Launcher: installs on first run, then runs the CLI |
-| `tool/social_listen/reddit.py` | Reddit search (browser) and threads (Arctic Shift, browser fallback) |
-| `tool/social_listen/tiktok.py` | TikTok search/hashtag, video data, comments |
-| `tool/social_listen/instagram.py` | Instagram profiles, posts, Reels, logged-in comments |
+| `tool/social_listen/cli.py` | Commands and options; `SOURCES` registers every source that has the common shape |
+| `tool/social_listen/common.py` | Record schema, JSONL writer (pseudonyms, dates, duplicates, filters, run log), stealth browser |
+| `tool/social_listen/<source>.py` | One module per source, each with `collect(w, query, limit, comments, **options)` and `collect_urls(w, urls, comments)`: `reddit`, `tiktok`, `youtube`, `x`, `instagram`, `threads`, `facebook`, `bluesky`, `mastodon`, `lemmy`, `telegram`, `kwai`, `hackernews`, `stackexchange`, `forums`, `reviews`, `reclameaqui`, `web`, `news`, `feeds` |
+| `tool/social_listen/meta_public.py` | What Instagram, Threads and Facebook share: logged-out page data |
 | `tool/social_listen/transcribe.py` | yt-dlp + ffmpeg + whisper.cpp |
-| `tool/social_listen/common.py` | Stealth browser, record schema, JSONL writer, pseudonyms |
+| `tool/social_listen/read.py` | Any page as markdown through the browser |
 | `tool/tests/` | Offline tests (no network) |
 
 Each module's docstring records what was measured on the live platform and when. Update it when you learn something new: that history is how the next person knows why the code does what it does.

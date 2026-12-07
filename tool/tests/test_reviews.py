@@ -80,3 +80,16 @@ def test_trustpilot_records_with_company_reply():
     assert recs[0].score == 1 and recs[0].text == "Late\n\nNever arrived" and recs[0].community == "example.com"
     assert recs[1].parent_id == "abc" and recs[1].extra["kind"] == "company-reply"
     json.dumps([r.extra for r in recs])
+
+
+def test_only_apps_named_like_the_query_are_read():
+    from social_listen.reviews import named_like
+
+    apps = [
+        {"appId": "a", "title": "Nubank: conta e cartão"},
+        {"appId": "b", "title": "Mercado Pago"},
+        {"appId": "c", "title": "Itaú"},
+    ]
+    assert [a["appId"] for a in named_like(apps, "Nubank")] == ["a"]
+    assert [a["appId"] for a in named_like(apps, "com.nu.production")] == ["a"]  # a package id names its hit
+    assert named_like(apps, "zzzqqxx") == []

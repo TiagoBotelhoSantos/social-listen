@@ -65,8 +65,8 @@ def test_writer_pseudonymizes_authors_and_url_handles(tmp_path, monkeypatch):
             thread_url="https://www.tiktok.com/@someone/video/1",
         )
     )
-    w.write(Record("reddit", "comment", "https://x", author="[deleted]"))
-    w.write(Record("reddit", "comment", "https://x", author="AutoModerator"))
+    w.write(Record("reddit", "comment", "https://x/1", author="[deleted]"))
+    w.write(Record("reddit", "comment", "https://x/2", author="AutoModerator"))
     w.close()
     rows = [json.loads(l) for l in (tmp_path / "o.jsonl").read_text().splitlines()]
     assert rows[0]["author"].startswith("anon-") and "someone" not in json.dumps(rows[0])

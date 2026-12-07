@@ -23,7 +23,7 @@ Reddit's API now needs an approval that new apps rarely get, X charges for searc
 
 | Social and video | Communities and Q&A | Reviews and complaints | Web |
 |---|---|---|---|
-| Reddit · TikTok · YouTube · X · Instagram · Threads · Facebook Pages · Bluesky · Mastodon · Telegram · Kwai | Lemmy · Hacker News · Stack Exchange · any forum (Discourse, phpBB, XenForo, vBulletin, Invision, Flarum, Mumsnet) | Google Play · App Store · Trustpilot · Reclame Aqui | Web search with article text and blog comments · Google News · Bing News · RSS, blogs and podcasts |
+| Reddit · TikTok · YouTube · X · Instagram · Threads · Facebook Pages · Bluesky · Mastodon · Telegram · Kwai | Lemmy · Hacker News · Stack Exchange · any forum (Discourse, phpBB, XenForo, vBulletin, Invision, Flarum, Mumsnet) | Google Play · App Store · Trustpilot · Reclame Aqui | Web search with article text and blog comments · News (Google News and Bing News) · RSS, blogs and podcasts |
 
 It runs on your own computer, needs **no account and no API key** for any of them, costs nothing, transcribes videos and podcasts locally, and saves everything as one JSONL file with the same fields everywhere, so every conclusion can be traced back to what someone actually wrote.
 
@@ -50,7 +50,7 @@ Restart Claude Code and ask in plain language:
 
 > What are women saying about perimenopause brain fog? Look everywhere.
 
-The first time, Claude installs the rest (Python packages and the Camoufox browser, about 700 MB, a few minutes) and tells you when it is ready. Data is saved to `social-listen-data/` in the folder where you started Claude Code.
+The first time, Claude installs the rest (Python packages and the Camoufox browser, about 700 MB, a few minutes) and tells you when it is ready. A question that reads every source takes 10 to 40 minutes; name a few sources ("on Reddit and YouTube") for an answer in a few minutes. Data is saved to `social-listen-data/` in the folder where you started Claude Code.
 
 **Optional: transcripts for videos without subtitles and for podcasts** (Instagram Reels, Kwai, some TikToks and YouTube videos), made on your machine with whisper.cpp. The model is a 1.6 GB download.
 
@@ -123,9 +123,11 @@ Every record has the same fields, whatever the platform (illustrative example):
 }
 ```
 
-Every record also has `id`, `lang`, `transcript` (filled for videos and podcasts), `extra` (shares, saves, duration, helpful votes) and `collected_at`. `type` is `post`, `comment`, `video`, `article` or `review`; `score` is upvotes, likes or stars.
+Every record also has `id`, `lang` (two letters, where the source says it), `transcript` (filled for videos and podcasts), `extra` (shares, saves, duration, helpful votes), `query` (the term or account it was collected for), `run` and `collected_at`. `platform` is the source's command name, except `forum`, `googleplay`, `appstore` and `trustpilot`; `type` is `post`, `comment`, `video`, `article` or `review`; `score` is upvotes, likes or stars. `created` is ISO-8601 in UTC, or just the day (`2026-11-08`) when the source shows no time; dates written for people ("Yesterday 16:33", "há 2 dias") are converted, and the original is kept in `extra.created_as_shown`.
 
-**Usernames are pseudonymized by default.** The `author` field and any username inside a URL or an id (`@handle`, Bluesky handles and DIDs, Mastodon and X profile paths) become a hash salted with a secret kept on your machine, so the same person gets the same code within your data (you can count distinct people) but the code cannot be reversed by hashing a list of usernames. Deleted accounts become `null`; bots such as AutoModerator keep their name. E-mail addresses are removed from all text, and CPFs and phone numbers from complaints and reviews. Not changed: the rest of the text (posts can mention names) and `community`, which holds the subreddit, hashtag, profile, forum, app or company you asked for. Pass `--keep-authors` to keep usernames.
+**One file, many runs.** `--out` appends, and an item the file already has (same platform, type and id) is not written again, so a rerun only adds what is new. Each run is logged next to the file, in `<file>.runs.json`: the command, the tool version, the options, how many records each source gave or why it failed, and what was left out. That log is what a methods section needs, and it shows which sources came back thin.
+
+**Usernames are pseudonymized by default.** The `author` field, any username inside a URL or an id (`@handle`, Bluesky handles and DIDs, Mastodon and X profile paths), `@mentions` and `u/names` inside the text, and channel names in `extra` become a hash salted with a secret kept on your machine, so the same person gets the same code within your data (you can count distinct people) but the code cannot be reversed by hashing a list of usernames. A mention of what you searched for stays readable (`@nubank` in a search for Nubank). Deleted accounts become `null`; bots such as AutoModerator keep their name. E-mail addresses are removed from all text, and CPFs and phone numbers from complaints and reviews. Not changed: names people write without an @, and `community`, which holds the subreddit, hashtag, profile, forum, app or company you asked for. A link with a pseudonymized username in it no longer opens; pass `--keep-authors` to keep usernames and working links, or `--drop-authors` to keep no author at all.
 
 ## How it works
 
@@ -182,14 +184,27 @@ social-listen reviews "nubank" --country br --lang pt
 social-listen reviews --account amazon.com                # Trustpilot
 social-listen reclameaqui "nubank"
 social-listen web "perimenopause brain fog" --since m
+social-listen topic "apple vision pro" --after 2026-11-01 --exclude "fruit,recipe"
 social-listen web --account https://someblog.com          # a whole blog
 social-listen news "menopausa" --lang pt
 social-listen feeds https://someblog.com https://feeds.npr.org/510289/podcast.xml
 social-listen read https://example.com/page               # any page as markdown via the stealth browser
+social-listen export social-listen-data/*.jsonl          # CSV copies for spreadsheets
 social-listen doctor                                      # what is installed
 ```
 
-Every source command takes a search term, `--urls <url> ...` for specific items, and (where it exists) `--account <name>`, plus `--limit`, `--comments` and `--lang`. Every collecting command takes `--out file.jsonl` (appends; default `./social-listen-data/<date>-<name>.jsonl`, a folder that ignores itself in git) and `--keep-authors`. Video sources take `--no-whisper`. `social-listen <command> --help` lists everything.
+Every source command takes a search term, `--urls <url> ...` for specific items, and (where it exists) `--account <name>`, plus `--limit`, `--comments` and `--lang` (Reddit, TikTok and Instagram have their own shapes, shown above; `--limit` works on them too).
+
+Every collecting command also takes:
+
+| Option | What it does |
+|---|---|
+| `--out file.jsonl` | The file to append to. Default `./social-listen-data/<date>-<time>-<command>-<term>.jsonl`, in a folder that ignores itself in git. Checked before collecting starts. |
+| `--after` / `--before YYYY-MM-DD` | Only items dated in that range, comments by their own date; undated items are kept and counted. Web and news searches also ask the engine for the matching window. |
+| `--exclude "word,word"` | Leaves out items whose text or thread title has one of these words, with the rest of that thread: for names that mean several things. |
+| `--keep-authors` / `--drop-authors` | Real usernames, or no author at all, instead of pseudonyms. |
+
+Video sources take `--no-whisper`. A command that collects nothing exits with status 1 and says why on stderr. `social-listen export <file.jsonl>` writes a CSV copy (UTF-8, opens in Excel and Google Sheets). `social-listen <command> --help` lists everything.
 
 ### Optional login (X and Instagram)
 
@@ -228,10 +243,10 @@ If you need millions of records a day or a service-level agreement, use a paid p
 
 This tool reads public pages with a browser built to avoid bot detection. Automated collection is against the terms of use of most of these sites, and they can block your network or account. You are responsible for how you use it. Use it for reading, research and analysis:
 
-- Keep usernames pseudonymized (the default). Quote without usernames, and paraphrase when a quote could be searched back to its author.
+- Keep usernames pseudonymized (the default). Quote without usernames, and paraphrase when a quote could be searched back to its author, above all from small communities and sensitive topics.
 - Health, body, sexuality and similar topics are sensitive personal data under the GDPR and Brazil's LGPD. Store files privately and delete them when the project ends.
 - Do not republish people's posts as a dataset, sell collected data, or use it to identify, profile or contact individuals.
-- Keep volumes modest: research scale, not bulk harvesting. The tool loads pages at a person's pace and pauses between comment pages.
+- Keep volumes modest: research scale, not bulk harvesting. The tool loads pages at a person's pace and pauses between comment pages. It does not consult robots.txt, which is written for crawlers that follow links across a site; it reads the pages a search or a person pointed to.
 - If you are an academic researcher, check whether your project qualifies for the official programs ([Meta Content Library](https://transparency.meta.com/researchtools/meta-content-library), [TikTok Research API](https://developers.tiktok.com/products/research-api), [Reddit for Researchers](https://support.reddithelp.com/hc/articles/49381918834964-Reddit-for-Researchers-Program)) and follow your ethics board.
 
 ## Troubleshooting

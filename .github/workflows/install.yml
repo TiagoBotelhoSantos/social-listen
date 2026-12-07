@@ -1,0 +1,36 @@
+name: Install and run
+
+# What a new user does, on a clean machine: the launcher installs everything on first run, then real collections.
+# Heavy (a ~700 MB browser download) and network-bound, so it runs on releases, weekly and on demand, not per push.
+on:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install:
+    name: First run (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: First run installs, then doctor lists what is ready
+        run: scripts/social-listen doctor
+      - name: A source without a browser (Hacker News API)
+        run: scripts/social-listen hackernews "python" --limit 1 --comments 3 --out "$RUNNER_TEMP/hn.jsonl"
+      - name: The stealth browser starts and reads a page
+        run: scripts/social-listen read https://example.com | grep -q "Example Domain"
+      - name: The run log and the CSV export
+        run: |
+          test -s "$RUNNER_TEMP/hn.runs.json"
+          scripts/social-listen export "$RUNNER_TEMP/hn.jsonl"
+          test -s "$RUNNER_TEMP/hn.csv"

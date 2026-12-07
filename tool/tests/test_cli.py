@@ -102,3 +102,89 @@ def test_writer_removes_contact_data_from_complaints(tmp_path: Path):
     text = (tmp_path / "o.jsonl").read_text()
     assert "123.456" not in text and "98765" not in text and "a@b.com" not in text
     assert "12345678901" in text  # outside complaints and reviews only e-mail addresses go
+
+
+def test_writer_writes_one_date_format(tmp_path: Path):
+    from datetime import UTC, datetime
+
+    from social_listen.common import normalize_created
+
+    now = datetime(2026, 12, 7, 18, 0, tzinfo=UTC)
+    assert normalize_created("2026-12-07T14:59:31-03:00", now) == "2026-12-07T17:59:31+00:00"
+    assert normalize_created("2026-12-07T14:59:31Z", now) == "2026-12-07T14:59:31+00:00"
+    assert normalize_created("2026-12-07", now) == "2026-12-07"
+    assert normalize_created("November 8, 2026", now).startswith("2026-11-0")
+    assert normalize_created("Yesterday 16:33", now).startswith("2026-12-06")
+    assert normalize_created("há 2 dias", now).startswith("2026-12-05")
+    assert normalize_created("not a date", now) is None
+
+
+def test_writer_skips_what_the_file_already_has(tmp_path: Path):
+    out = tmp_path / "o.jsonl"
+    for _ in range(2):
+        w = Writer(out)
+        w.write(Record("tiktok", "video", "https://example.com/v/1", text="a", id="1"))
+        w.write(Record("tiktok", "video", "https://example.com/v/1", text="a", id="1"))
+        w.close()
+    assert len(out.read_text().splitlines()) == 1
+    assert w.duplicates == 2 and "already in the file" in w.summary()
+
+
+def test_writer_hides_people_named_in_text_but_keeps_the_searched_brand(tmp_path: Path):
+    w = Writer(tmp_path / "o.jsonl", keep_names="nubank app")
+    w.write(
+        Record(
+            "x",
+            "post",
+            "https://example.com/1",
+            text="@maria_s1 agreed, and u/joao_p said so too. @nubank please fix. Mail me at a@b.com.",
+            extra={"channel": "Maria Channel", "duration": 3},
+        )
+    )
+    w.close()
+    line = (tmp_path / "o.jsonl").read_text()
+    assert "maria_s1" not in line and "joao_p" not in line and "Maria Channel" not in line
+    assert "@nubank" in line and "@anon-" in line and "u/anon-" in line and '"duration": 3' in line
+
+
+def test_writer_filters_dates_and_excluded_threads_and_logs_the_run(tmp_path: Path):
+    import json
+
+    out = tmp_path / "o.jsonl"
+    w = Writer(out, query="apple", after="2026-11-01", exclude=["fruit", "pie"], command=["social-listen", "x"], options={})
+    w.write(Record("x", "post", "https://e.com/1", text="new phone", id="1", created="2026-11-20T10:00:00+00:00"))
+    w.write(Record("x", "post", "https://e.com/2", text="old phone", id="2", created="2026-10-01"))
+    w.write(Record("x", "post", "https://e.com/3", text="apple fruit pie", id="3", thread_url="https://e.com/3"))
+    w.write(Record("x", "comment", "https://e.com/3#c", text="yum", id="4", thread_url="https://e.com/3"))
+    w.write(Record("x", "comment", "https://e.com/1#c", text="undated", id="5"))
+    w.write(Record("x", "comment", "https://e.com/1#d", text="three pieces of it", id="6"))  # "pie" is not a word here
+    before = w.total()
+    w.source_done("x", 0)
+    w.close()
+    rows = [json.loads(x) for x in out.read_text().splitlines()]
+    assert [r["id"] for r in rows] == ["1", "5", "6"] and before == 3
+    assert rows[0]["query"] == "apple" and rows[0]["run"]
+    run = json.loads((tmp_path / "o.runs.json").read_text())[-1]
+    assert run["left_out"] == {"outside the dates": 1, "excluded word": 2} and run["undated_kept"] == 2
+    assert run["sources"] == [{"source": "x", "records": 3}] and run["command"] == ["social-listen", "x"]
+
+
+def test_export_writes_one_csv_row_per_record(tmp_path: Path):
+    import csv
+
+    out = tmp_path / "o.jsonl"
+    w = Writer(out, keep_authors=True)
+    w.write(Record("x", "post", "https://e.com/1", text='olá, "mundo"\nsegunda linha', id="1", extra={"a": 1}))
+    w.write(Record("x", "video", "https://e.com/2", transcript="x" * 40000, id="2"))
+    w.close()
+    assert cli.export_csv(out, tmp_path / "o.csv") == 2
+    rows = list(csv.DictReader((tmp_path / "o.csv").open(encoding="utf-8-sig")))
+    assert rows[0]["text"] == 'olá, "mundo"\nsegunda linha' and rows[0]["extra"] == '{"a": 1}'
+    assert len(rows[1]["transcript"]) < 32767
+
+
+def test_after_reaches_search_engines_as_their_nearest_window():
+    from datetime import date, timedelta
+
+    a = _ns(cmd="web", after=(date.today() - timedelta(days=5)).isoformat())
+    assert cli._options(a)["since"] == "week"

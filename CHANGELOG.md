@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 (2026-12-07)
+
+- Reruns add only what is new: an item the output file already has is not written again.
+- Every run is logged next to the file (`<file>.runs.json`): command, version, options, records per source, errors and what was left out. Records carry `query` and `run`.
+- `--after` / `--before YYYY-MM-DD` on every collecting command; web and news also ask the engine for the matching window.
+- `--exclude "word,word"` leaves out items and their threads that contain those words; `--drop-authors` keeps no author at all.
+- `export <file.jsonl>` writes a CSV copy for spreadsheets.
+- One date format: ISO-8601 in UTC, or the day alone when the source shows no time. Dates written for people ("Yesterday 16:33", "há 2 dias", "November 8, 2026") are converted; the original stays in `extra.created_as_shown`. Reclame Aqui and Google Play times now carry their real time zone.
+- `lang` is always the two-letter code.
+- Privacy: @mentions and u/names inside the text and channel names in `extra` are pseudonymized like authors; a mention of the searched term stays readable.
+- Reviews read only apps named like the query (a search for Nubank also returned Mercado Pago and Itaú), and the store country follows `--lang`.
+- `--out` is checked before collecting starts; a command that collects nothing exits with status 1. `--limit` also works on reddit, tiktok and instagram; `--comments` refuses negative numbers; `--sort` lists its values; `doctor` shows the X login.
+- A weekly and per-release workflow installs from scratch on Linux and macOS and runs real collections.
+
 ## 0.3.1 (2026-12-07)
 
 - Web search puts people first: first-person phrasings in the query, reference and official sites left out, and only pages written in the first person or with a real comment section kept (`--all-pages` keeps everything).
