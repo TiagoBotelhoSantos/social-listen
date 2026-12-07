@@ -105,7 +105,7 @@ Every record also has `id`, `lang`, `transcript` (filled for videos), `extra` (s
 ```mermaid
 flowchart LR
   Q["Your question<br/>in Claude Code"] --> S["social-listen skill"]
-  S --> R["Reddit search<br/>(stealth browser)"] --> A["Arctic Shift archive<br/>every comment"]
+  S --> R["Reddit search<br/>(stealth browser)"] --> A["Arctic Shift archive<br/>comment trees"]
   S --> T["TikTok search and hashtag<br/>(stealth browser)"] --> TC["Page's own comment API<br/>+ subtitles"]
   S --> I["Instagram profile<br/>(stealth browser)"] --> Y["yt-dlp<br/>post data and Reels"]
   TC -. no subtitles .-> W["whisper.cpp<br/>on your machine"]
