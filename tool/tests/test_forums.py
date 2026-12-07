@@ -137,3 +137,30 @@ def test_web_search_unwraps_duckduckgo_links_and_ranks_threads_first(monkeypatch
     )
     monkeypatch.setattr(forums, "http_get", lambda url, **k: (200, html))
     assert forums.web_search("q") == ["https://b.example/viewtopic.php?t=5", "https://a.example/about"]
+
+
+def test_thread_urls_are_told_from_listings():
+    from social_listen.forums import is_thread
+
+    for u in (
+        "https://forum.example.com/threads/hot-flashes.12345/",
+        "https://forum.example.com/t/some-topic/806760",
+        "https://www.mumsnet.com/talk/menopause/5123456-title",
+        "https://forum.example.com/viewtopic.php?f=2&t=99",
+        "https://www.inspire.com/groups/some-group/discussion/some-title/",
+    ):
+        assert is_thread(u), u
+    for u in ("https://www.mumsnet.com/talk/menopause", "https://example.com/forum", "https://example.com/community/"):
+        assert not is_thread(u), u
+
+
+def test_thread_links_follow_a_listing_with_matching_titles_first():
+    from social_listen.forums import thread_links
+
+    html = """
+    <a href="/threads/garden-party.1/">Garden party</a>
+    <a href="/threads/night-sweats-again.2/">Night sweats and perimenopause</a>
+    <a href="https://other.example/threads/x.3/">elsewhere</a>
+    <a href="/members/someone/">profile</a>"""
+    got = thread_links(html, "https://forum.example.com/forums/health/", "perimenopause night sweats", 5)
+    assert got == ["https://forum.example.com/threads/night-sweats-again.2/", "https://forum.example.com/threads/garden-party.1/"]

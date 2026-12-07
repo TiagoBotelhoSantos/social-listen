@@ -74,7 +74,8 @@ def test_discover_ranks_channels(monkeypatch):
 """
     monkeypatch.setattr(telegram, "fetch", lambda url, tries=3: page if "p=1" in url else "")
     monkeypatch.setattr(telegram, "PAGE_PAUSE", 0)
-    assert telegram.discover("q") == ["bbbb_ch", "aaaa_ch"]
+    monkeypatch.setattr(telegram, "web_channels", lambda q, n: ["aaaa_ch", "cccc_ch"])
+    assert telegram.discover("q", max_channels=3) == ["bbbb_ch", "aaaa_ch", "cccc_ch"]
 
 
 def test_collect_with_given_channels(monkeypatch, tmp_path):
@@ -92,3 +93,14 @@ def test_collect_urls_rejects_foreign_url(tmp_path):
     w = Writer(tmp_path / "o.jsonl")
     telegram.collect_urls(w, ["https://example.com/x/1"])
     assert w.counts == {}
+
+
+def test_channel_of_reads_every_t_me_form():
+    from social_listen.telegram import channel_of
+
+    assert channel_of("https://t.me/s/somechannel?before=12") == "somechannel"
+    assert channel_of("https://t.me/somechannel/845") == "somechannel"
+    assert channel_of("https://t.me/somechannel") == "somechannel"
+    assert channel_of("https://t.me/+AbCdEf123") is None
+    assert channel_of("https://t.me/joinchat/xyz") is None
+    assert channel_of("https://example.com/somechannel") is None

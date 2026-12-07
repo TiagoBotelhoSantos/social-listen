@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1 (2026-12-07)
+
+- Web search puts people first: first-person phrasings in the query, reference and official sites left out, and only pages written in the first person or with a real comment section kept (`--all-pages` keeps everything).
+- Forums: a board or front page found by search is followed to its threads instead of being read as one.
+- Telegram: channels are also found through web search, so English and other languages Lyzem does not index work.
+- Forums with an unfamiliar engine fall back to the article extractor.
+
 ## 0.3.0 (2026-12-07)
 
 From three platforms to the whole public internet, still with no API keys and no login required.

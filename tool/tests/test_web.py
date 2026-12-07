@@ -108,3 +108,28 @@ def test_write_article_shapes_the_record(tmp_path):
 def test_short_page_is_not_an_article(tmp_path):
     w = Writer(tmp_path / "o.jsonl", keep_authors=True)
     assert web.write_article(w, "https://x.example/a", "<html><body><p>tiny</p></body></html>", "http", 0) == 0
+
+
+def test_first_person_rate_tells_accounts_from_reference_text():
+    from social_listen.web import first_person_rate
+
+    account = "I started having night sweats at 44 and my doctor told me it was stress. I kept a diary."
+    reference = "Perimenopause is the time when the body makes the transition to menopause. Symptoms vary."
+    assert first_person_rate(account) > 10
+    assert first_person_rate(reference) == 0
+    assert first_person_rate("Eu comecei a sentir calorões e minha médica disse que era normal.") > 5
+
+
+def test_reference_hosts_are_recognized():
+    from social_listen.web import is_reference_host
+
+    assert is_reference_host("https://www.mayoclinic.org/diseases-conditions/x")
+    assert is_reference_host("https://www.cdc.gov/x") and is_reference_host("https://www.gov.br/saude/x")
+    assert not is_reference_host("https://someones-blog.example.com/my-story")
+
+
+def test_mentions_ignores_accents_and_short_words():
+    from social_listen.web import mentions
+
+    assert mentions("Vivendo com calorao todo dia", "menopausa calorão")
+    assert not mentions("A blog about games and movies", "menopausa calorão")

@@ -18,6 +18,9 @@ Live runs: "perimenopause brain fog" and "menopausa calorão", 8 pages each from
 1 through the browser after a TLS certificate error) and 13 comments from blog comment sections; a WordPress post
 gave 28 comments with author and date through the REST API. crawl_site on a WordPress blog: sitemap index with 1000
 URLs, 5 posts written in ~30 s. trafilatura.sitemap_search hung for over a minute there, so sitemaps are read here.
+People first (collect(voices=True), the default), same day: "perimenopause" gave 5 personal stories out of 6 pages
+(first person 5.2 to 8.5 words per 100) where the plain search gave Mayo Clinic, Cleveland Clinic and WebMD;
+"menopausa calorão" gave 4 pages: one personal account and three doctors' pages kept for their 39 patient comments.
 """
 
 from __future__ import annotations
@@ -437,6 +440,105 @@ def article_id(url: str) -> str:
     return hashlib.sha1(url.split("#")[0].rstrip("/").encode()).hexdigest()[:12]
 
 
+# People's own words, as opposed to reference pages. Measured 07/12/2026: "perimenopause" on DuckDuckGo returned
+# Mayo Clinic, Cleveland Clinic and WebMD first, pages that say "you" and never "I". collect(voices=True) adds
+# first-person phrasings to the query, skips reference hosts and keeps pages that speak in the first person or
+# carry a comment section.
+VOICE_QUERIES = {
+    "en": ['"my experience"', '"my story"'],
+    "pt": ['"minha experiência"', '"meu relato"'],
+    "es": ['"mi experiencia"', '"mi historia"'],
+    "fr": ['"mon expérience"', '"mon témoignage"'],
+    "de": ['"meine Erfahrung"', '"meine Geschichte"'],
+    "it": ['"la mia esperienza"', '"la mia storia"'],
+}
+FIRST_PERSON = {
+    "en": {"i", "i'm", "i've", "i'd", "i'll", "my", "me", "myself"},
+    "pt": {"eu", "meu", "minha", "meus", "minhas", "comigo", "mim"},
+    "es": {"yo", "mi", "mis", "conmigo", "mío", "mía"},
+    "fr": {"je", "j'ai", "moi", "mon", "ma", "mes"},
+    "de": {"ich", "mein", "meine", "mir", "mich"},
+    "it": {"io", "mio", "mia", "miei", "mie"},
+}
+REFERENCE_HOSTS = (
+    "wikipedia.org",
+    "britannica.com",
+    "mayoclinic.org",
+    "clevelandclinic.org",
+    "webmd.com",
+    "healthline.com",
+    "medicalnewstoday.com",
+    "verywellhealth.com",
+    "hopkinsmedicine.org",
+    "health.harvard.edu",
+    "nhs.uk",
+    "nih.gov",
+    "who.int",
+    "msdmanuals.com",
+    "drauziovarella.uol.com.br",
+    "tuasaude.com",
+    "minhavida.com.br",
+    "medlineplus.gov",
+)
+
+
+# First-person words per 100 words that separate accounts from reference pages. Measured 07/12/2026: personal
+# stories 5.2 to 8.5; clinic, brand and doctor pages 0.6 to 2.0.
+VOICE_RATE = 2.5
+
+
+def _fold(text: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFKD", text.lower()) if not unicodedata.combining(c))
+
+
+def mentions(text: str, query: str) -> bool:
+    """The page talks about the query: one of its words (4+ letters, accents ignored) appears in it. Search
+    engines loosen a query with first-person phrases and return blog front pages about anything."""
+    words = [x for x in re.findall(r"\w{4,}", _fold(query)) if x not in ("site", "inurl")]
+    body = _fold(text)
+    return not words or any(x in body for x in words)
+
+
+def first_person_rate(text: str) -> float:
+    """First-person words per 100 words, in any of the known languages."""
+    words = re.findall(r"[\w']+", text.lower())
+    if not words:
+        return 0.0
+    mine = set().union(*FIRST_PERSON.values())
+    return 100 * sum(x in mine for x in words) / len(words)
+
+
+def is_reference_host(url: str) -> bool:
+    host = (urlparse(url).hostname or "").removeprefix("www.")
+    official = ("gov", "gov.br", "gov.uk", "int")
+    return any(host == h or host.endswith("." + h) for h in (*official, *REFERENCE_HOSTS))
+
+
+# Sites with their own collector: their pages do not extract as articles, and their own command reads them fully.
+OWN_COLLECTOR_HOSTS = (
+    "reddit.com",
+    "youtube.com",
+    "youtu.be",
+    "x.com",
+    "twitter.com",
+    "tiktok.com",
+    "instagram.com",
+    "facebook.com",
+    "threads.com",
+    "threads.net",
+    "bsky.app",
+    "t.me",
+    "kwai.com",
+)
+
+
+def has_own_collector(url: str) -> bool:
+    host = (urlparse(url).hostname or "").removeprefix("www.")
+    return any(host == h or host.endswith("." + h) for h in OWN_COLLECTOR_HOSTS)
+
+
 def write_article(
     w: Writer,
     url: str,
@@ -447,14 +549,31 @@ def write_article(
     hit: Hit | None = None,
     extra: dict | None = None,
     published: str | None = None,
+    voices_only: bool = False,
+    topic: str | None = None,
 ) -> int:
-    """Extract one page and write the article plus its comments. Returns words written (0 = nothing extractable)."""
+    """Extract one page and write the article plus its comments. Returns words written (0 = nothing extractable,
+    -1 = left out by voices_only: no first person and no comment section)."""
     art = extract(html, url)
     if not art or len(art["text"].split()) < 40:
         return 0
+    rate = first_person_rate(art["text"])
+    wp_rows = None
+    if voices_only and rate < VOICE_RATE:
+        # not written in the first person: worth keeping only for the people in its comment section
+        wp_rows = wp_comments(html, url, comments) if comments else []
+        if not wp_rows and not (comments and art["comments"]):
+            return -1
+    if voices_only and topic and not mentions(art["title"] + " " + art["text"], topic):
+        return -1
     host = (urlparse(url).hostname or "").removeprefix("www.")
     aid = article_id(url)
-    ex = {"engine": hit.engine if hit else None, "snippet": hit.snippet if hit else None, "words": len(art["text"].split())}
+    ex = {
+        "engine": hit.engine if hit else None,
+        "snippet": hit.snippet if hit else None,
+        "words": len(art["text"].split()),
+        "first_person_per_100_words": round(rate, 2),
+    }
     ex.update(extra or {})
     w.write(
         Record(
@@ -475,7 +594,7 @@ def write_article(
     )
     n = 0
     if comments:
-        rows = wp_comments(html, url, comments)
+        rows = wp_rows if wp_rows is not None else wp_comments(html, url, comments)
         if rows:
             for c in rows:
                 text = strip_tags((c.get("content") or {}).get("rendered", ""))
@@ -546,21 +665,42 @@ def collect(
     lang: str | None = None,
     since: str | None = None,
     engines: list[str] | None = None,
+    voices: bool = True,
 ) -> None:
     """Search the web for `query` and write each page's text (and blog comments). site="example.com" restricts to
-    a domain; lang="en"|"pt"|...; since="day"|"week"|"month"|"year"."""
+    a domain; lang="en"|"pt"|...; since="day"|"week"|"month"|"year". voices=True (default) looks for people's own
+    accounts (first-person phrasings, no reference sites, first person or comments required); voices=False keeps
+    whatever the search returns."""
     br = Browsers(MARKET.get(_lang(lang), "en-US"))
     try:
-        hits = search(query, limit, site, lang, since, engines, br)
-        log(f"web: {len(hits)} pages for {query!r}")
+        queries = [query]
+        if voices:
+            queries = [f"{query} {extra}" for extra in VOICE_QUERIES.get(_lang(lang), VOICE_QUERIES["en"])] + [query]
+        hits: list[Hit] = []
+        for q in queries:
+            if len(hits) >= 3 * limit:
+                break
+            for h in search(q, 3 * limit if voices else limit, site, lang, since, engines, br):
+                if all(h.url != x.url for x in hits) and not (voices and (is_reference_host(h.url) or has_own_collector(h.url))):
+                    hits.append(h)
+        log(f"web: {len(hits)} candidate pages for {query!r}")
+        written = 0
         for h in hits:
+            if written >= limit:
+                break
             try:
                 html, via = fetch_html(h.url, br)
-                if not html or not write_article(w, h.url, html, via, comments, "web", h):
+                n = write_article(w, h.url, html, via, comments, "web", h, voices_only=voices, topic=query) if html else 0
+                if n > 0:
+                    written += 1
+                elif n < 0:
+                    log(f"  left out {h.url}: not a personal account about {query!r}")
+                else:
                     log(f"  skipped {h.url}: no readable text")
             except Exception as e:
                 log(f"  skipped {h.url}: {e.__class__.__name__}: {str(e)[:120]}")
             time.sleep(1)
+        log(f"web: {written} pages written")
     finally:
         br.close()
 

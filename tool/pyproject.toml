@@ -1,6 +1,6 @@
 [project]
 name = "social-listen"
-version = "0.3.0"
+version = "0.3.1"
 description = "Read what people say across social networks, video, forums, reviews, news and the web: posts, comments and transcripts, no API keys."
 requires-python = ">=3.11"
 license = "MIT"

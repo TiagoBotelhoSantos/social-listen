@@ -34,7 +34,17 @@ UA = f"social-listen/{__version__} (research tool)"
 CHROME_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
 CHALLENGE = ("Just a moment", "Attention Required", "Verify you are human", "Access denied", "Verifying", "Loading http")
 PAGES_CAP = 40  # hard cap on result pages per thread
-SKIP_HOSTS = ("reddit.com", "youtube.com", "facebook.com", "twitter.com", "x.com", "instagram.com", "tiktok.com", "wikipedia.org")
+SKIP_HOSTS = (
+    "reddit.com",
+    "redditmedia.com",
+    "youtube.com",
+    "facebook.com",
+    "twitter.com",
+    "x.com",
+    "instagram.com",
+    "tiktok.com",
+    "wikipedia.org",
+)
 
 
 # ---------- plumbing ----------
@@ -159,6 +169,35 @@ def parse_date(s: str | None) -> str | None:
 THREADISH = re.compile(
     r"/(threads?|topics?|t|d|discussion|viewtopic|showthread|talk)[/.]|viewtopic\.php|showthread\.php|[?&]t=\d", re.I
 )
+
+
+# A single thread, as opposed to a board or a forum's front page (measured 07/12/2026: web search for
+# "perimenopause forum" returned mostly listings such as mumsnet.com/talk/menopause and */forum).
+THREAD_URL = re.compile(
+    r"/(?:threads?|topics?|discussion|post)/[^/?#]{3,}"  # XenForo, Invision, Inspire, many CMS forums
+    r"|/(?:t|d)/[^/?#]+/\d+|/(?:t|d)/\d+"  # Discourse, Flarum
+    r"|/talk/[\w-]+/\d+"  # Mumsnet
+    r"|viewtopic\.php\?.*\bt=\d|showthread\.php|[?&](?:t|topic|threadid)=\d",  # phpBB, vBulletin, SMF
+    re.I,
+)
+
+
+def is_thread(url: str) -> bool:
+    return bool(THREAD_URL.search(url))
+
+
+def thread_links(html: str, page_url: str, query: str, cap: int) -> list[str]:
+    """Threads linked from a listing page on the same site, those whose link mentions the query first."""
+    host = urlparse(page_url).netloc
+    words = [x for x in re.findall(r"\w{4,}", query.lower())]
+    scored: dict[str, int] = {}
+    for href, label in re.findall(r'<a\b[^>]*?href="([^"#]+)"[^>]*>(.*?)</a>', html, re.S | re.I):
+        u = urljoin(page_url, href.replace("&amp;", "&"))
+        if urlparse(u).netloc != host or u.rstrip("/") == page_url.rstrip("/") or not is_thread(u):
+            continue
+        text = (u + " " + re.sub(r"<[^>]+>", " ", label)).lower()
+        scored[u] = max(scored.get(u, 0), sum(x in text for x in words))
+    return [u for u, _ in sorted(scored.items(), key=lambda kv: -kv[1])][:cap]
 
 
 def _clean_results(urls: list[str], limit: int) -> list[str]:
@@ -654,10 +693,22 @@ def collect(w: Writer, query: str, limit: int = 10, comments: int = 100, forums:
                 if len(targets) >= limit:
                     break
             log(f"  discovery: {len(targets)} candidate pages")
-        done = 0
-        for url in targets:
-            if done >= limit:
-                break
+        done, queue, seen = 0, list(targets), set(targets)
+        while queue and done < limit:
+            url = queue.pop(0)
+            if not is_thread(url) and _discourse_url_ids(url) is None:
+                # a board or a forum's front page: follow its threads instead of reading it as one
+                try:
+                    links = [u for u in thread_links(pages.get(url), url, query, 5) if u not in seen]
+                except Exception as exc:
+                    log(f"  skipped {url}: {exc}")
+                    continue
+                if links:
+                    log(f"  {url}: listing, {len(links)} threads to read")
+                    seen.update(links)
+                    queue[0:0] = links
+                    continue
+                # no thread links: an unfamiliar URL scheme, so read the page itself as a thread
             try:
                 tid = _discourse_url_ids(url)
                 n = (

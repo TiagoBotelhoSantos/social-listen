@@ -211,7 +211,31 @@ def discover(query: str, max_channels: int = 15) -> list[str]:
             if m and m.group(1).lower() not in ("s", "joinchat", "addstickers"):
                 score[m.group(1)] += 1 if kind == "post" else 3
         time.sleep(PAGE_PAUSE)
-    return [c for c, _ in score.most_common(max_channels)]
+    found = [c for c, _ in score.most_common(max_channels)]
+    if len(found) < max_channels:
+        # Lyzem indexes mostly Russian, Portuguese and Persian channels: for other languages (English came back
+        # empty for "perimenopause" on 07/12/2026) web search for t.me pages finds channels; each channel is then
+        # searched for the query itself, so an off-topic one costs one page and yields nothing.
+        found += [c for c in web_channels(query, 2 * max_channels) if c not in found][: max_channels - len(found)]
+    return found
+
+
+def channel_of(url: str) -> str | None:
+    m = re.match(r"https?://t\.me/(?:s/)?([A-Za-z][A-Za-z0-9_]{3,})(?:[/?#]|$)", url)
+    if not m or m.group(1).lower() in ("s", "joinchat", "addstickers", "share", "proxy", "iv"):
+        return None
+    return m.group(1)
+
+
+def web_channels(query: str, limit: int) -> list[str]:
+    from . import web
+
+    try:
+        hits = web.search(f"site:t.me {query}", limit=limit)
+    except Exception as exc:
+        log(f"  telegram: web search failed: {exc}")
+        return []
+    return list(dict.fromkeys(c for h in hits if (c := channel_of(h.url))))
 
 
 def write_post(w: Writer, p: dict, comments: int) -> None:

@@ -75,15 +75,15 @@ Medido em 7 de dezembro de 2026, numa conexão residencial, sem login. As contag
 | **Bluesky** | Busca completa, por idioma | Post com árvore de respostas | 727 registros para um termo |
 | **Mastodon** | Hashtags em 11 instâncias | Post com respostas | 150 posts e 71 respostas |
 | **Lemmy** | Busca em 6 instâncias | Post com todos os comentários | 60 posts e 938 comentários |
-| **Telegram** | Canais públicos achados por palavra | Posts que citam o termo, comentários quando o canal tem | 60 posts e 65 comentários |
+| **Telegram** | Canais públicos achados por palavra (índice Lyzem e busca na web) | Posts que citam o termo, comentários quando o canal tem | 60 posts e 65 comentários em português; 10 posts em inglês |
 | **Kwai** | Busca do próprio site | Legenda, números, fala do vídeo | 150 vídeos para um termo; comentários pedem login |
 | **Hacker News** | Busca do Algolia | História com toda a árvore de comentários | 3 histórias, 600 comentários |
 | **Stack Exchange** | Qualquer um dos 180 sites | Pergunta, respostas e comentários | 36 registros de dois sites |
-| **Fóruns** | Busca na web por discussões, ou dentro de fóruns dados | Todos os posts da discussão, em várias páginas | Discourse, Flarum, phpBB, XenForo, Invision e Mumsnet lidos ao vivo |
+| **Fóruns** | Busca na web por discussões, ou dentro de fóruns dados; páginas de lista levam às discussões | Todos os posts da discussão, em várias páginas | "perimenopause": 6 discussões, 115 respostas; Discourse, Flarum, phpBB, XenForo, Invision e Mumsnet lidos ao vivo |
 | **Lojas de apps** | Nome do app, pacote ou link | Avaliação, estrelas, data, votos de útil, resposta do desenvolvedor | 300 avaliações por loja de um app |
 | **Trustpilot** | Domínio da empresa | Avaliação, estrelas, data | 60 avaliações de uma empresa |
 | **Reclame Aqui** | Nome da empresa | Reclamação, resposta da empresa, nota do consumidor | 20 reclamações com 21 respostas |
-| **Web** | DuckDuckGo, Startpage e Google em cadeia, por idioma, site ou data | Texto do artigo, autor, data e comentários do blog | 16 artigos e 13 comentários para dois termos |
+| **Web** | DuckDuckGo, Startpage e Google em cadeia, por idioma, site ou data; relatos de pessoas primeiro | Texto do artigo, autor, data e comentários do blog | "menopausa calorão": 4 páginas com relato ou com 39 comentários de pacientes, no lugar de páginas institucionais; `--all-pages` traz tudo |
 | **Notícias** | Google Notícias e Bing Notícias | Texto completo da matéria | 16 matérias |
 | **RSS, blogs, podcasts** | Qualquer feed ou site, ou um blog inteiro pelo sitemap | Texto completo; episódios transcritos | Um episódio de 20 minutos: 1.930 palavras |
 

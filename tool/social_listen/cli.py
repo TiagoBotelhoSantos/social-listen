@@ -94,6 +94,7 @@ def _options(a) -> dict:
         "cookies_from_browser": getattr(a, "cookies_from_browser", None),
         "whisper": False if getattr(a, "no_whisper", False) else None,
         "shorts": True if getattr(a, "shorts", False) else None,
+        "voices": False if getattr(a, "all_pages", False) else None,
     }
     for name in ("instances", "forums", "sites", "channels"):
         v = getattr(a, name, None)
@@ -358,6 +359,9 @@ def main(argv=None):
             p.add_argument("--since", choices=["d", "w", "m", "y"], help="only results from the last day, week, month or year")
         if name == "web":
             p.add_argument("--site", help="only this domain")
+            p.add_argument(
+                "--all-pages", action="store_true", help="keep every result, not only people's own accounts and discussions"
+            )
         if name in ("bluesky", "lemmy", "stackexchange", "reviews", "reclameaqui"):
             p.add_argument("--sort", help="source-specific order (see the module docstring)")
         if name in ("mastodon", "lemmy"):

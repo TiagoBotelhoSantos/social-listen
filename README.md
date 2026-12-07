@@ -90,15 +90,15 @@ Measured on 7 December 2026 from a home connection, without logging in to anythi
 | **Bluesky** | Full search (top or latest, by language) | Post with reply tree, likes, reposts, quotes | 727 records for one term, 448 of them replies |
 | **Mastodon** | Hashtag timelines on 11 instances | Post with its replies | 150 posts and 71 replies |
 | **Lemmy** | Search on 6 instances | Post with every comment | 60 posts and 938 comments |
-| **Telegram** | Public channels found by keyword | Matching posts with views and reactions; comments where enabled | 60 posts and 65 comments |
+| **Telegram** | Public channels found by keyword (Lyzem index, then web search) | Matching posts with views and reactions; comments where enabled | 60 posts and 65 comments in Portuguese; 10 posts in English |
 | **Kwai** | The site's own search | Caption, likes, views, comment count, spoken text | 150 videos for one term; comments need a login |
 | **Hacker News** | Algolia search | Story with the full comment tree | 3 stories, 600 comments |
 | **Stack Exchange** | Any of its 180 sites | Question, answers and comments | 36 records from two sites |
-| **Forums** | Web search for threads, or inside given forums | Every post of a thread, across pages | Discourse, Flarum, phpBB, XenForo, Invision and Mumsnet read live |
+| **Forums** | Web search for threads, or inside given forums; board pages are followed to their threads | Every post of a thread, across pages | "perimenopause": 6 threads, 115 replies; Discourse, Flarum, phpBB, XenForo, Invision and Mumsnet read live |
 | **App stores** | App name, package or store URL | Review, stars, date, helpful votes, developer reply | 300 reviews per store for one app |
 | **Trustpilot** | Company domain | Review, stars, date | 60 reviews of one company |
 | **Reclame Aqui** | Company name | Complaint, the company's reply, the customer's rating | 20 complaints with 21 replies |
-| **Web** | DuckDuckGo, Startpage, Google (fallback chain), by language, site or date | Article text, author, date, and the blog's comments | 16 articles and 13 comments for two terms |
+| **Web** | DuckDuckGo, Startpage, Google (fallback chain), by language, site or date; people's own accounts first | Article text, author, date, and the blog's comments | "perimenopause": 5 personal stories in 6 pages, instead of clinic pages; `--all-pages` keeps everything |
 | **News** | Google News and Bing News | Full article text | 16 articles |
 | **RSS, blogs, podcasts** | Any feed or site URL (feed autodiscovery), or a whole site by sitemap | Full text; podcast episodes transcribed | A 20-minute episode: 1,930 words |
 
