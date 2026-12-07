@@ -17,7 +17,7 @@
 
 A API do Reddit agora exige uma aprovação que apps novos raramente conseguem, o X cobra pela busca, Instagram e Facebook escondem quase tudo de quem não está logado e a API de pesquisa do TikTok só atende acadêmicos aprovados em poucas regiões. Por isso, quando você pergunta a uma IA *"o que as mulheres estão dizendo sobre a perimenopausa?"*, ela responde a partir de blogs e notas de imprensa, não das próprias pessoas.
 
-O **social-listen** devolve a conversa ao Claude Code, de **22 fontes** num comando só:
+O **social-listen** devolve a conversa ao seu agente de IA, de **22 fontes** num comando só. Vem como plugin do Claude Code, e a mesma linha de comando funciona com qualquer agente que rode comandos no terminal, como Codex, Cursor ou Gemini CLI ([como](#sem-o-claude-code)), ou sozinha:
 
 | Redes e vídeo | Comunidades e perguntas | Avaliações e reclamações | Web |
 |---|---|---|---|
@@ -58,6 +58,17 @@ mkdir -p ~/.social-listen/models
 curl -L -o ~/.social-listen/models/ggml-large-v3-turbo.bin \
   https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo.bin
 ```
+
+### Sem o Claude Code
+
+A linha de comando funciona sozinha, e qualquer agente que rode comandos no terminal (Codex, Cursor, Gemini CLI) pode usá-la:
+
+```bash
+git clone https://github.com/TiagoBotelhoSantos/social-listen
+social-listen/scripts/social-listen doctor     # a primeira vez instala, depois lista o que está pronto
+```
+
+Aponte o agente para [`skills/social-listen/SKILL.md`](skills/social-listen/SKILL.md) (como skill, onde o agente aceita, ou pelo `AGENTS.md` / `GEMINI.md`): ali está qual comando rodar para cada pergunta e como analisar o arquivo. A coleta não usa IA nenhuma; a análise é feita pelo modelo que ler o arquivo.
 
 ## O que dá para obter
 

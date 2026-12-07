@@ -19,7 +19,7 @@
 
 Reddit's API now needs an approval that new apps rarely get, X charges for search, Instagram and Facebook hide most of what people write from logged-out visitors, and TikTok's Research API is open only to approved academics in a few regions. So when you ask an AI *"what are women saying about perimenopause?"*, it answers from blog posts and press releases instead of from the people themselves.
 
-**social-listen** gives Claude Code back the conversation, from **22 sources** in one command:
+**social-listen** gives your AI agent back the conversation, from **22 sources** in one command. It ships as a Claude Code plugin, and the same command line works with any agent that can run shell commands, such as Codex, Cursor or Gemini CLI ([how](#without-claude-code)), or on its own:
 
 | Social and video | Communities and Q&A | Reviews and complaints | Web |
 |---|---|---|---|
@@ -205,6 +205,8 @@ The CLI works on its own, and any agent that can run shell commands (Codex, Curs
 git clone https://github.com/TiagoBotelhoSantos/social-listen
 social-listen/scripts/social-listen doctor     # first run installs, then lists what is ready
 ```
+
+Point the agent at [`skills/social-listen/SKILL.md`](skills/social-listen/SKILL.md) (as a skill where the agent supports them, or from its `AGENTS.md` / `GEMINI.md`): it says which command to run for each question and how to analyze the file. The collection itself uses no AI; the analysis is done by whichever model reads the file.
 
 ## Compared with the alternatives
 
