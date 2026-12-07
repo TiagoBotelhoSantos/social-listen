@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# Runs the social-listen CLI. First run installs everything it needs (Python deps in
+# ~/.social-listen/venv, the Camoufox browser in its own cache) and later runs start at once.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE="$HOME/.social-listen"
+export UV_PROJECT_ENVIRONMENT="$STATE/venv"
+mkdir -p "$STATE"
+
+if ! command -v uv >/dev/null 2>&1; then
+  echo "social-listen needs uv (Python runner): curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+  exit 2
+fi
+
+stamp="$STATE/.installed-$(shasum "$ROOT/tool/pyproject.toml" | cut -c1-12)"
+if [ ! -f "$stamp" ]; then
+  echo "social-listen: first run, installing (a few minutes, ~700 MB browser download)..." >&2
+  uv sync --quiet --project "$ROOT/tool" >&2
+  "$UV_PROJECT_ENVIRONMENT/bin/python" -m camoufox fetch >&2
+  rm -f "$STATE"/.installed-* && touch "$stamp"
+fi
+
+exec "$UV_PROJECT_ENVIRONMENT/bin/social-listen" "$@"

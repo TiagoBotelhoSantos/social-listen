@@ -1,0 +1,14 @@
+{
+  "name": "social-listen",
+  "description": "Social listening for Claude Code: Reddit, TikTok and Instagram posts, comments and video transcripts without API keys.",
+  "owner": {
+    "name": "Tiago Botelho Santos"
+  },
+  "plugins": [
+    {
+      "name": "social-listen",
+      "source": "./",
+      "description": "Reddit, TikTok and Instagram posts, comments and video transcripts for research, no API keys."
+    }
+  ]
+}
