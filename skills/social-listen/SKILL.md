@@ -12,6 +12,8 @@ One command collects; you analyze the file. Run the tool as:
 "${CLAUDE_PLUGIN_ROOT}/scripts/social-listen" <command> ...
 ```
 
+Run it as a Bash call of its own, with no pipes, `&&` or redirections around it: that exact form is pre-approved, so the user is not asked each time. Use `--out <file>` to choose the file, and analyze in a separate call.
+
 The first run installs itself (Python packages and a ~700 MB stealth browser, a few minutes). Before the first collection, tell the user, run `doctor` in the background (it triggers the install) and wait for it to finish; then collect. `doctor` also shows what is ready.
 
 ## What works (measured December 2026, no login)
