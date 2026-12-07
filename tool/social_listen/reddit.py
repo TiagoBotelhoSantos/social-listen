@@ -20,10 +20,11 @@ import urllib.parse
 import urllib.request
 from datetime import UTC, datetime, timedelta
 
+from . import __version__
 from .common import GONE, Record, Writer, browser, iso, log
 
 ARCTIC = "https://arctic-shift.photon-reddit.com/api"
-UA = "social-listen/0.1 (research tool)"
+UA = f"social-listen/{__version__} (research tool)"
 
 COMMENTS_JS = """els => els.map(e => ({
   id: e.getAttribute('thingid'), parent: e.getAttribute('parentid'),
