@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="social-listen: what people really say on 20+ social networks, forums, review sites and the web, read by Claude Code. No API keys." width="100%">
+  <img src="assets/banner.svg" alt="social-listen: what people really say on 20+ social networks, forums, review sites and the web, for any AI agent. No API keys." width="100%">
 </p>
 
 <p align="center">
