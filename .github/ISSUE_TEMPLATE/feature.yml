@@ -1,0 +1,14 @@
+name: Idea or new platform
+description: Suggest a feature, a platform or a better analysis
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you want to learn from social media that you cannot today?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea

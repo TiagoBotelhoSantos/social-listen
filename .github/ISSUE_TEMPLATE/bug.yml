@@ -1,0 +1,20 @@
+name: Bug
+description: Something else does not work as documented
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      render: shell
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`social-listen doctor` output"
+      render: text

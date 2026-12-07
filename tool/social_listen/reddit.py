@@ -9,6 +9,7 @@ Measured 07/12/2026 (Brazilian residential IP):
 - With a pt-BR browser locale Reddit machine-translates English threads, so the browser runs in en-US.
 - Arctic Shift keyword search on very active subreddits times out with `query`; `title` works.
 """
+
 from __future__ import annotations
 
 import json
@@ -17,9 +18,9 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from .common import Record, Writer, browser, iso, log
+from .common import GONE, Record, Writer, browser, iso, log
 
 ARCTIC = "https://arctic-shift.photon-reddit.com/api"
 UA = "social-listen/0.1 (research tool)"
@@ -27,7 +28,8 @@ UA = "social-listen/0.1 (research tool)"
 COMMENTS_JS = """els => els.map(e => ({
   id: e.getAttribute('thingid'), parent: e.getAttribute('parentid'),
   author: e.getAttribute('author'), score: e.getAttribute('score'), created: e.getAttribute('created'),
-  text: (([...e.querySelectorAll('[slot=comment]')].find(x => x.closest('shreddit-comment') === e)||{}).innerText||'').trim()}))"""
+  text: (([...e.querySelectorAll('[slot=comment]')]
+           .find(x => x.closest('shreddit-comment') === e)||{}).innerText||'').trim()}))"""
 
 POST_JS = """e => ({title: e.getAttribute('post-title'), comments: e.getAttribute('comment-count'),
   score: e.getAttribute('score'), created: e.getAttribute('created-timestamp'), author: e.getAttribute('author'),
@@ -71,6 +73,7 @@ def post_id(url: str) -> str | None:
 
 # ---------- discovery ----------
 
+
 def warm(page, sub: str | None = None) -> None:
     page.goto(f"https://www.reddit.com/r/{sub or 'AskWomen'}/", wait_until="domcontentloaded")
     page.wait_for_timeout(4000)
@@ -100,6 +103,7 @@ def search_threads(page, term: str, sub: str | None, limit: int) -> list[str]:
 
 
 # ---------- reading a thread ----------
+
 
 def _walk(nodes, out):
     for n in nodes or []:
@@ -143,42 +147,101 @@ def thread_from_browser(page, path: str):
     return post, page.eval_on_selector_all("shreddit-comment", COMMENTS_JS)
 
 
-def write_thread(w: Writer, path: str, page=None, prefer_browser=False) -> int:
+def write_thread(w: Writer, path: str, page=None, prefer_browser=False) -> int | None:
+    """Write a thread's post and comments; return how many comments, or None if it could not be read."""
     url = "https://www.reddit.com" + path
     pid = post_id(path)
     post = comments = None
     if not prefer_browser and pid:
         post, comments = thread_from_archive(pid)
     if post and comments is not None and (comments or not page):
-        w.write(Record("reddit", "post", url, text=(post.get("title", "") + "\n\n" + (post.get("selftext") or "")).strip(),
-                       id=f"t3_{pid}", thread_url=url, thread_title=post.get("title"), author=post.get("author"),
-                       created=iso(post.get("created_utc")), score=post.get("score"), replies=post.get("num_comments"),
-                       community=post.get("subreddit"), via="arctic-shift"))
+        w.write(
+            Record(
+                "reddit",
+                "post",
+                url,
+                text=(post.get("title", "") + "\n\n" + (post.get("selftext") or "")).strip(),
+                id=f"t3_{pid}",
+                thread_url=url,
+                thread_title=post.get("title"),
+                author=post.get("author"),
+                created=iso(post.get("created_utc")),
+                score=post.get("score"),
+                replies=post.get("num_comments"),
+                community=post.get("subreddit"),
+                via="arctic-shift",
+            )
+        )
         n = 0
         for c in comments:
-            if c.get("body") in ("[deleted]", "[removed]", None):
+            if c.get("body") in GONE or c.get("body") is None:
                 continue
             n += 1
-            w.write(Record("reddit", "comment", url + c["id"] + "/", text=c["body"], id=f"t1_{c['id']}",
-                           parent_id=c.get("parent_id"), thread_url=url, thread_title=post.get("title"),
-                           author=c.get("author"), created=iso(c.get("created_utc")), score=c.get("score"),
-                           community=post.get("subreddit"), via="arctic-shift"))
+            w.write(
+                Record(
+                    "reddit",
+                    "comment",
+                    url + c["id"] + "/",
+                    text=c["body"],
+                    id=f"t1_{c['id']}",
+                    parent_id=c.get("parent_id"),
+                    thread_url=url,
+                    thread_title=post.get("title"),
+                    author=c.get("author"),
+                    created=iso(c.get("created_utc")),
+                    score=c.get("score"),
+                    community=post.get("subreddit"),
+                    via="arctic-shift",
+                )
+            )
         return n
     if page is None:
-        return 0
+        return None
     post, comments = thread_from_browser(page, path)
+    if not post or not post.get("title"):
+        log(f"  no thread at {url} (removed, private or blocked)")
+        return None
+    post["body"] = post.get("body") or ""
     sub = (post.get("sub") or "").removeprefix("r/")
-    w.write(Record("reddit", "post", url, text=(post["title"] + "\n\n" + post["body"]).strip(), id=f"t3_{pid}",
-                   thread_url=url, thread_title=post["title"], author=post.get("author"), created=iso(post.get("created")),
-                   score=_int(post.get("score")), replies=_int(post.get("comments")), community=sub, via="browser"))
+    w.write(
+        Record(
+            "reddit",
+            "post",
+            url,
+            text=(post["title"] + "\n\n" + post["body"]).strip(),
+            id=f"t3_{pid}",
+            thread_url=url,
+            thread_title=post["title"],
+            author=post.get("author"),
+            created=iso(post.get("created")),
+            score=_int(post.get("score")),
+            replies=_int(post.get("comments")),
+            community=sub,
+            via="browser",
+        )
+    )
     n = 0
     for c in comments:
         if not c["text"]:
             continue
         n += 1
-        w.write(Record("reddit", "comment", url + (c["id"] or "").removeprefix("t1_") + "/", text=c["text"], id=c["id"],
-                       parent_id=c["parent"] or f"t3_{pid}", thread_url=url, thread_title=post["title"],
-                       author=c["author"], created=iso(c["created"]), score=_int(c["score"]), community=sub, via="browser"))
+        w.write(
+            Record(
+                "reddit",
+                "comment",
+                url + (c["id"] or "").removeprefix("t1_") + "/",
+                text=c["text"],
+                id=c["id"],
+                parent_id=c["parent"] or f"t3_{pid}",
+                thread_url=url,
+                thread_title=post["title"],
+                author=c["author"],
+                created=iso(c["created"]),
+                score=_int(c["score"]),
+                community=sub,
+                via="browser",
+            )
+        )
     return n
 
 
@@ -189,16 +252,29 @@ def collect(w: Writer, term: str, sub: str | None = None, threads: int = 10) -> 
         paths = search_threads(page, term, sub, threads)
         log(f"reddit: '{term}'{' in r/' + sub if sub else ''}: {len(paths)} threads")
         for p in paths:
-            n = write_thread(w, p, page)
-            log(f"  {n:4d} comments  {p}")
+            try:
+                n = write_thread(w, p, page)
+            except Exception as exc:  # one broken thread must not end the run
+                log(f"  skipped {p}: {exc}")
+                continue
+            log(f"  {n if n is not None else 'skipped':>4} comments  {p}")
 
 
-def archive(w: Writer, sub: str, term: str | None, after: str | None, before: str | None,
-            limit: int = 100, comments: bool = True, window_days: int = 30) -> None:
+def archive(
+    w: Writer,
+    sub: str,
+    term: str | None,
+    after: str | None,
+    before: str | None,
+    limit: int = 100,
+    comments: bool = True,
+    window_days: int = 30,
+) -> None:
     """Posts of a subreddit in a period (optionally with `term` in the title), newest first, from the
     archive, walked in date windows so the busy server does not time out. Default period: last 365 days."""
-    end = datetime.fromisoformat(before) if before else datetime.now(timezone.utc).replace(tzinfo=None)
+    end = datetime.fromisoformat(before) if before else datetime.now(UTC).replace(tzinfo=None)
     start = datetime.fromisoformat(after) if after else end - timedelta(days=365)
+    window_days = max(1, window_days)
     got, failed = 0, 0
     hi = end
     while hi > start and got < limit:
@@ -212,14 +288,28 @@ def archive(w: Writer, sub: str, term: str | None, after: str | None, before: st
             log(f"  window {params['after']}..{params['before']} failed, skipped")
         for p in sorted(posts or [], key=lambda p: -p.get("created_utc", 0)):
             path = f"/r/{p['subreddit']}/comments/{p['id']}/"
-            if comments and p.get("num_comments"):
-                n = write_thread(w, path)
+            n = write_thread(w, path) if comments and p.get("num_comments") else None
+            if n is not None:
                 log(f"  {n:4d} comments  {p.get('title', '')[:70]}")
             else:
-                w.write(Record("reddit", "post", "https://www.reddit.com" + path,
-                               text=(p.get("title", "") + "\n\n" + (p.get("selftext") or "")).strip(), id=f"t3_{p['id']}",
-                               thread_title=p.get("title"), author=p.get("author"), created=iso(p.get("created_utc")),
-                               score=p.get("score"), replies=p.get("num_comments"), community=sub, via="arctic-shift"))
+                if comments and p.get("num_comments"):
+                    log(f"  comments unavailable (archive busy), post only: {p.get('title', '')[:60]}")
+                w.write(
+                    Record(
+                        "reddit",
+                        "post",
+                        "https://www.reddit.com" + path,
+                        text=(p.get("title", "") + "\n\n" + (p.get("selftext") or "")).strip(),
+                        id=f"t3_{p['id']}",
+                        thread_title=p.get("title"),
+                        author=p.get("author"),
+                        created=iso(p.get("created_utc")),
+                        score=p.get("score"),
+                        replies=p.get("num_comments"),
+                        community=sub,
+                        via="arctic-shift",
+                    )
+                )
             got += 1
             if got >= limit:
                 break

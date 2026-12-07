@@ -1,8 +1,9 @@
 """social-listen: what people say on Reddit, TikTok and Instagram, as one JSONL file.
 
-Every record has the same fields on every platform (see common.Record). Authors are replaced by a
-short hash unless --keep-authors is given.
+Every record has the same fields on every platform (see common.Record). Usernames are pseudonymized (salted
+hash) unless --keep-authors is given.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -19,7 +20,19 @@ from .common import INSTAGRAM_PROFILE, Writer, log, slug
 def out_path(args, name: str) -> Path:
     if args.out:
         return Path(args.out).expanduser()
-    return Path.cwd() / "social-listen-data" / f"{datetime.now():%Y-%m-%d-%H%M}-{slug(name)}.jsonl"
+    folder = Path.cwd() / "social-listen-data"
+    if not folder.exists():
+        folder.mkdir(parents=True)
+        # collected posts are personal data: keep them out of whatever git repository this runs in
+        (folder / ".gitignore").write_text("*\n")
+    return folder / f"{datetime.now():%Y-%m-%d-%H%M}-{slug(name)}.jsonl"
+
+
+def positive(v: str) -> int:
+    n = int(v)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be 1 or more")
+    return n
 
 
 def cmd_topic(a):
@@ -27,15 +40,21 @@ def cmd_topic(a):
     platforms = set(a.platforms.split(","))
     try:
         if "reddit" in platforms:
-            for sub in (a.subreddits.split(",") if a.subreddits else [None]):
+            for sub in a.subreddits.split(",") if a.subreddits else [None]:
                 reddit.collect(w, a.term, sub, a.threads)
         if "tiktok" in platforms:
-            tiktok.collect(w, a.term, tag=False, videos=a.videos, comments=a.comments, whisper=not a.no_whisper)
+            tiktok.collect(w, a.term, False, a.videos, a.comments, not a.no_whisper, a.locale)
             if a.tiktok_tag:
-                tiktok.collect(w, a.tiktok_tag, tag=True, videos=a.videos, comments=a.comments, whisper=not a.no_whisper)
+                tiktok.collect(w, a.tiktok_tag, True, a.videos, a.comments, not a.no_whisper, a.locale)
         if "instagram" in platforms and (a.instagram or a.instagram_tag):
-            instagram.collect(w, a.instagram.split(",") if a.instagram else None, a.instagram_tag, a.posts,
-                              a.comments if instagram.logged_in() else 0, not a.no_whisper)
+            instagram.collect(
+                w,
+                a.instagram.split(",") if a.instagram else None,
+                a.instagram_tag,
+                a.posts,
+                a.comments if instagram.logged_in() else 0,
+                not a.no_whisper,
+            )
     finally:
         w.close()
     print(w.summary())
@@ -66,7 +85,8 @@ def cmd_reddit_thread(a):
             reddit.warm(page)
             for u in a.urls:
                 path = "/" + u.split("reddit.com/", 1)[-1].split("?")[0].lstrip("/")
-                log(f"  {reddit.write_thread(w, path, page):4d} comments  {path}")
+                n = reddit.write_thread(w, path, page)
+                log(f"  {n if n is not None else 'skipped':>4} comments  {path}")
     finally:
         w.close()
     print(w.summary())
@@ -76,9 +96,11 @@ def cmd_tiktok(a):
     w = Writer(out_path(a, "tiktok-" + (a.term or "videos")), a.keep_authors)
     try:
         if a.urls:
-            tiktok.collect_urls(w, a.urls, a.comments, not a.no_whisper)
+            tiktok.collect_urls(w, a.urls, a.comments, not a.no_whisper, a.locale)
+        elif a.term:
+            tiktok.collect(w, a.term, a.tag, a.videos, a.comments, not a.no_whisper, a.locale)
         else:
-            tiktok.collect(w, a.term, a.tag, a.videos, a.comments, not a.no_whisper)
+            raise SystemExit("tiktok: give a search term or --urls")
     finally:
         w.close()
     print(w.summary())
@@ -90,7 +112,10 @@ def cmd_instagram(a):
         if a.urls:
             with instagram.browser("en-US", profile=INSTAGRAM_PROFILE if instagram.logged_in() else None) as page:
                 for u in a.urls:
-                    instagram.write_post(w, u, None, not a.no_whisper, page, a.comments)
+                    try:
+                        instagram.write_post(w, u, None, not a.no_whisper, page, a.comments)
+                    except Exception as exc:
+                        log(f"  skipped {u}: {exc}")
         else:
             instagram.collect(w, a.handles, a.tag, a.posts, a.comments, not a.no_whisper)
     finally:
@@ -100,6 +125,7 @@ def cmd_instagram(a):
 
 def cmd_read(a):
     from .read import read
+
     text, ok = read(a.url, a.locale)
     print(text)
     if not ok:
@@ -129,7 +155,7 @@ def main(argv=None):
 
     def common(p):
         p.add_argument("--out", help="JSONL file to append to (default: ./social-listen-data/<date>-<name>.jsonl)")
-        p.add_argument("--keep-authors", action="store_true", help="keep usernames instead of a hash")
+        p.add_argument("--keep-authors", action="store_true", help="keep usernames instead of a salted hash")
         return p
 
     p = common(sub.add_parser("topic", help="one topic across Reddit, TikTok and Instagram"))
@@ -144,6 +170,7 @@ def main(argv=None):
     p.add_argument("--posts", type=int, default=12, help="Instagram posts per profile or hashtag")
     p.add_argument("--comments", type=int, default=200, help="max comments per video or post")
     p.add_argument("--no-whisper", action="store_true", help="skip local speech-to-text")
+    p.add_argument("--locale", default="en-US", help="TikTok browser language, e.g. pt-BR (default en-US)")
     p.set_defaults(fn=cmd_topic)
 
     p = common(sub.add_parser("reddit", help="Reddit search, every thread with its comments"))
@@ -159,7 +186,9 @@ def main(argv=None):
     p.add_argument("--before", help="YYYY-MM-DD")
     p.add_argument("--limit", type=int, default=100)
     p.add_argument("--no-comments", action="store_true")
-    p.add_argument("--window-days", type=int, default=30, help="date window per archive query")
+    p.add_argument(
+        "--window-days", type=positive, default=30, help="date window per archive query (lower it when the archive is busy)"
+    )
     p.set_defaults(fn=cmd_reddit_archive)
 
     p = common(sub.add_parser("reddit-thread", help="specific Reddit threads by URL"))
@@ -173,6 +202,7 @@ def main(argv=None):
     p.add_argument("--videos", type=int, default=10)
     p.add_argument("--comments", type=int, default=200)
     p.add_argument("--no-whisper", action="store_true")
+    p.add_argument("--locale", default="en-US", help="browser language, e.g. pt-BR (default en-US)")
     p.set_defaults(fn=cmd_tiktok)
 
     p = common(sub.add_parser("instagram", help="Instagram profiles, a hashtag (logged in) or post URLs"))
@@ -185,7 +215,8 @@ def main(argv=None):
     p.set_defaults(fn=cmd_instagram)
 
     sub.add_parser("instagram-login", help="one-time manual login, secondary account").set_defaults(
-        fn=lambda a: instagram.login())
+        fn=lambda a: instagram.login()
+    )
 
     p = sub.add_parser("read", help="any page as markdown through the stealth browser")
     p.add_argument("url")

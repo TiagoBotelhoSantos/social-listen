@@ -1,0 +1,52 @@
+name: CI
+
+permissions:
+  contents: read
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Lint and tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    defaults:
+      run:
+        working-directory: tool
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install
+        run: uv sync --locked
+      - name: Lint
+        run: uv run ruff check . && uv run ruff format --check .
+      - name: Tests
+        run: uv run pytest -q
+
+  plugin:
+    name: Plugin manifests and launcher
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Manifests are valid JSON with matching names
+        run: |
+          python3 - <<'PY'
+          import json
+          m = json.load(open(".claude-plugin/marketplace.json"))
+          p = json.load(open(".claude-plugin/plugin.json"))
+          assert m["plugins"][0]["name"] == p["name"], "plugin name mismatch"
+          import re
+          v = re.search(r'^version = "([^"]+)"', open("tool/pyproject.toml").read(), re.M).group(1)
+          assert v == p["version"], f"plugin.json {p['version']} != pyproject {v}"
+          print("ok", p["name"], p["version"])
+          PY
+      - name: Skill has frontmatter
+        run: head -1 skills/social-listen/SKILL.md | grep -q '^---$'
+      - name: Shellcheck launcher
+        run: shellcheck scripts/social-listen

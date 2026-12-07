@@ -3,11 +3,17 @@ name = "social-listen"
 version = "0.1.0"
 description = "Read what people say on Reddit, TikTok and Instagram: posts, comments and video transcripts, no API keys."
 requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Tiago Botelho Santos" }]
 dependencies = [
     "camoufox[geoip]==0.5.9",
     "yt-dlp>=2026.11.23",
     "markdownify>=1.1",
 ]
+
+[project.urls]
+Homepage = "https://github.com/TiagoBotelhoSantos/social-listen"
+Issues = "https://github.com/TiagoBotelhoSantos/social-listen/issues"
 
 [project.scripts]
 social-listen = "social_listen.cli:main"
@@ -18,3 +24,17 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["social_listen"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.8"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["E741"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

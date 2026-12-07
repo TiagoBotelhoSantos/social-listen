@@ -1,0 +1,38 @@
+name: A platform stopped working
+description: Reddit, TikTok or Instagram returns fewer results, errors or blocks
+labels: ["platform-broke"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options: [Reddit, TikTok, Instagram, "read <url>"]
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      description: The exact command, or the request you made to Claude
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output (stderr)
+      description: The progress lines and the final summary line. Remove anything private.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: "`social-listen doctor` output"
+      render: text
+  - type: input
+    id: env
+    attributes:
+      label: OS and country of your network
+      description: Platforms block differently by country and network type (home, office, VPN, cloud)
+      placeholder: macOS 26, home network in Brazil

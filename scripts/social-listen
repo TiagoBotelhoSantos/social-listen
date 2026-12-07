@@ -1,23 +1,40 @@
 #!/usr/bin/env bash
-# Runs the social-listen CLI. First run installs everything it needs (Python deps in
-# ~/.social-listen/venv, the Camoufox browser in its own cache) and later runs start at once.
+# Runs the social-listen CLI. The first run installs everything it needs (Python packages in
+# ~/.social-listen/venv, the Camoufox browser in its own cache); later runs start at once.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="$HOME/.social-listen"
 export UV_PROJECT_ENVIRONMENT="$STATE/venv"
-mkdir -p "$STATE"
+mkdir -p "$STATE" && chmod 700 "$STATE"
 
 if ! command -v uv >/dev/null 2>&1; then
-  echo "social-listen needs uv (Python runner): curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
+  echo "social-listen needs uv (it also installs Python): curl -LsSf https://astral.sh/uv/install.sh | sh" >&2
   exit 2
 fi
 
-stamp="$STATE/.installed-$(shasum "$ROOT/tool/pyproject.toml" | cut -c1-12)"
+hash_of() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256; elif command -v sha256sum >/dev/null 2>&1; then sha256sum; else cksum; fi
+}
+
+# Reinstall when the dependencies or this checkout's location change.
+key="$( { cat "$ROOT/tool/pyproject.toml" "$ROOT/tool/uv.lock"; echo "$ROOT"; } | hash_of | cut -c1-16)"
+stamp="$STATE/.installed-$key"
 if [ ! -f "$stamp" ]; then
-  echo "social-listen: first run, installing (a few minutes, ~700 MB browser download)..." >&2
-  uv sync --quiet --project "$ROOT/tool" >&2
-  "$UV_PROJECT_ENVIRONMENT/bin/python" -m camoufox fetch >&2
-  rm -f "$STATE"/.installed-* && touch "$stamp"
+  lock="$STATE/.installing"
+  waited=0
+  until mkdir "$lock" 2>/dev/null; do  # another run is installing: wait for it (up to 15 min)
+    if [ "$waited" -ge 900 ]; then echo "social-listen: stale install lock, remove $lock" >&2; exit 2; fi
+    sleep 5; waited=$((waited + 5))
+  done
+  trap 'rmdir "$lock" 2>/dev/null || true' EXIT
+  if [ ! -f "$stamp" ]; then
+    echo "social-listen: first run, installing (a few minutes, ~700 MB browser download)..." >&2
+    uv sync --quiet --no-dev --locked --project "$ROOT/tool" >&2
+    "$UV_PROJECT_ENVIRONMENT/bin/python" -m camoufox fetch >&2
+    rm -f "$STATE"/.installed-* && touch "$stamp"
+  fi
+  rmdir "$lock" 2>/dev/null || true
+  trap - EXIT
 fi
 
 exec "$UV_PROJECT_ENVIRONMENT/bin/social-listen" "$@"

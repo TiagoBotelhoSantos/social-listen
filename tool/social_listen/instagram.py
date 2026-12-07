@@ -11,33 +11,73 @@ Measured 07/12/2026:
   a SECONDARY account (automated reading may get an account blocked). After that, `comments` and
   `--tag` reuse the session. That path was built without a logged-in test: check its counts.
 """
+
 from __future__ import annotations
 
 import json
 import re
+import shutil
+import sqlite3
 import subprocess
 import sys
+import tempfile
+from pathlib import Path
 
 from . import transcribe
 from .common import INSTAGRAM_PROFILE, Record, Writer, browser, iso, log
 
 
 def logged_in() -> bool:
-    return (INSTAGRAM_PROFILE / "cookies.sqlite").exists()
+    """True when the saved profile holds an Instagram session cookie (the cookie file alone appears as
+    soon as the login window opens, even if nobody logged in)."""
+    db = INSTAGRAM_PROFILE / "cookies.sqlite"
+    if not db.exists():
+        return False
+    with tempfile.TemporaryDirectory() as tmp:
+        copy = Path(tmp) / "c.sqlite"  # the browser may hold a lock on the original
+        shutil.copy(db, copy)
+        try:
+            con = sqlite3.connect(copy)
+            row = con.execute(
+                "select 1 from moz_cookies where name = 'sessionid' and host like '%instagram.com' "
+                "and (expiry = 0 or expiry > strftime('%s','now') or expiry > strftime('%s','now') * 1000) limit 1"
+            ).fetchone()
+            con.close()
+        except sqlite3.Error:
+            return False
+    return row is not None
 
 
 def login() -> None:
-    with browser("pt-BR", headless=False, profile=INSTAGRAM_PROFILE) as page:
+    with browser("en-US", headless=False, profile=INSTAGRAM_PROFILE) as page:
         page.goto("https://www.instagram.com/accounts/login/")
         log("Log in with a secondary account, then close the window when the feed shows.")
         page.wait_for_event("close", timeout=0)
 
 
 def post_meta(url: str) -> dict:
-    out = subprocess.run([sys.executable, "-m", "yt_dlp", "-q", "--no-warnings", "--skip-download",
-                          "--dump-single-json", "--ignore-errors", url], capture_output=True, text=True, timeout=180)
     try:
-        return json.loads(out.stdout) or {}
+        out = subprocess.run(
+            [
+                sys.executable,
+                "-m",
+                "yt_dlp",
+                "-q",
+                "--no-warnings",
+                "--skip-download",
+                "--dump-single-json",
+                "--ignore-errors",
+                "--",
+                url,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+    except subprocess.TimeoutExpired:
+        return {}
+    try:
+        return json.loads(out.stdout or "null") or {}
     except json.JSONDecodeError:
         return {}
 
@@ -64,8 +104,14 @@ def meta_from_page(page, url: str) -> dict:
     m = OG_RE.match(desc.strip())
     if not m:
         return {"description": desc}
-    return {"like_count": _count(m.group(1)), "comment_count": _count(m.group(2)), "channel": m.group(3),
-            "date_text": m.group(4), "description": m.group(5), "id": url.rstrip("/").rsplit("/", 1)[1]}
+    return {
+        "like_count": _count(m.group(1)),
+        "comment_count": _count(m.group(2)),
+        "channel": m.group(3),
+        "date_text": m.group(4),
+        "description": m.group(5),
+        "id": url.rstrip("/").rsplit("/", 1)[1],
+    }
 
 
 def profile_posts(page, handle: str, limit: int) -> list[str]:
@@ -115,9 +161,13 @@ def _comments_logged_in(page, url: str, limit: int) -> list[dict]:
             if isinstance(x, dict):
                 if "text" in x and ("pk" in x or "id" in x) and ("created_at" in x or "user" in x):
                     cid = str(x.get("pk") or x.get("id"))
-                    got[cid] = {"id": cid, "text": x.get("text"), "created": x.get("created_at"),
-                                "likes": x.get("comment_like_count") or x.get("like_count"),
-                                "author": (x.get("user") or {}).get("username")}
+                    got[cid] = {
+                        "id": cid,
+                        "text": x.get("text"),
+                        "created": x.get("created_at"),
+                        "likes": x.get("comment_like_count") or x.get("like_count"),
+                        "author": (x.get("user") or {}).get("username"),
+                    }
                 stack.extend(x.values())
             elif isinstance(x, list):
                 stack.extend(x)
@@ -148,23 +198,55 @@ def write_post(w: Writer, url: str, community: str | None, whisper: bool, page=N
     transcript, via = "", "yt-dlp"
     if is_video and whisper and transcribe.available():
         transcript, via = transcribe.transcribe_url(url), "yt-dlp+whisper"
-    w.write(Record("instagram", "post", url, text=meta.get("description") or "", id=meta.get("id"), thread_url=url,
-                   thread_title=(meta.get("description") or "")[:120], author=meta.get("channel"),
-                   created=iso(meta.get("timestamp")) or meta.get("date_text"), score=meta.get("like_count"), replies=meta.get("comment_count"),
-                   views=meta.get("view_count"), transcript=transcript or None, community=community, via=via))
+    w.write(
+        Record(
+            "instagram",
+            "post",
+            url,
+            text=meta.get("description") or "",
+            id=meta.get("id"),
+            thread_url=url,
+            thread_title=(meta.get("description") or "")[:120],
+            author=meta.get("channel"),
+            created=iso(meta.get("timestamp")) or meta.get("date_text"),
+            score=meta.get("like_count"),
+            replies=meta.get("comment_count"),
+            views=meta.get("view_count"),
+            transcript=transcript or None,
+            community=community,
+            via=via,
+        )
+    )
     n = 0
     if comments and page is not None and logged_in():
         for c in _comments_logged_in(page, url, comments):
             n += 1
-            w.write(Record("instagram", "comment", url, text=c["text"] or "", id=c["id"], parent_id=meta.get("id"),
-                           thread_url=url, thread_title=(meta.get("description") or "")[:120], author=c.get("author"),
-                           created=iso(c.get("created")), score=c.get("likes"), community=community, via="browser-logged-in"))
-    log(f"  {'reel' if is_video else 'post'} · {meta.get('comment_count')} comments on Instagram, {n} read · "
-        f"transcript {len(transcript.split()):4d} words · {(meta.get('description') or '')[:50]!r}")
+            w.write(
+                Record(
+                    "instagram",
+                    "comment",
+                    url,
+                    text=c["text"] or "",
+                    id=c["id"],
+                    parent_id=meta.get("id"),
+                    thread_url=url,
+                    thread_title=(meta.get("description") or "")[:120],
+                    author=c.get("author"),
+                    created=iso(c.get("created")),
+                    score=c.get("likes"),
+                    community=community,
+                    via="browser-logged-in",
+                )
+            )
+    log(
+        f"  {'reel' if is_video else 'post'} · {meta.get('comment_count')} comments on Instagram, {n} read · "
+        f"transcript {len(transcript.split()):4d} words · {(meta.get('description') or '')[:50]!r}"
+    )
 
 
-def collect(w: Writer, handles: list[str] | None = None, tag: str | None = None, posts: int = 12,
-            comments: int = 0, whisper: bool = True) -> None:
+def collect(
+    w: Writer, handles: list[str] | None = None, tag: str | None = None, posts: int = 12, comments: int = 0, whisper: bool = True
+) -> None:
     profile = INSTAGRAM_PROFILE if logged_in() else None
     if (tag or comments) and not profile:
         log("instagram: comments and hashtags need `social-listen instagram-login`; reading logged out")

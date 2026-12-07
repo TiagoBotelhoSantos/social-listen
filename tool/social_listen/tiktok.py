@@ -8,6 +8,7 @@ Measured 07/12/2026:
   paging, 321 comments read from one video.
 - When TikTok has no subtitle track, the transcript falls back to local Whisper.
 """
+
 from __future__ import annotations
 
 import json
@@ -17,7 +18,8 @@ from . import transcribe
 from .common import Record, Writer, browser, iso, log
 
 COMMENTS_JS = """async ([id, cursor]) => {
-  const r = await fetch(`/api/comment/list/?aid=1988&aweme_id=${id}&count=20&cursor=${cursor}`, {credentials: 'include'});
+  const q = new URLSearchParams({aid: '1988', aweme_id: id, count: '20', cursor: String(cursor)});
+  const r = await fetch(`/api/comment/list/?${q}`, {credentials: 'include'});
   if (!r.ok) return {status: r.status};
   const j = await r.json();
   return {status: r.status, has_more: j.has_more, cursor: j.cursor, total: j.total,
@@ -35,8 +37,11 @@ def vtt_to_text(vtt: str) -> str:
 
 
 def list_videos(page, term: str, tag: bool, limit: int) -> list[str]:
-    url = (f"https://www.tiktok.com/tag/{urllib.parse.quote(term.lstrip('#'))}" if tag
-           else f"https://www.tiktok.com/search?q={urllib.parse.quote(term)}")
+    url = (
+        f"https://www.tiktok.com/tag/{urllib.parse.quote(term.lstrip('#'))}"
+        if tag
+        else f"https://www.tiktok.com/search?q={urllib.parse.quote(term)}"
+    )
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_timeout(7000)
     vids: list[str] = []
@@ -60,7 +65,8 @@ def write_video(w: Writer, page, url: str, max_comments: int, community: str | N
         log(f"  no video data at {url} (removed or private)")
         return 0
     subs = item.get("video", {}).get("subtitleInfos", [])
-    sub = next((s for s in subs if s.get("LanguageCodeName", "").startswith("por")), subs[0] if subs else None)
+    lang = item.get("textLanguage") or ""
+    sub = next((s for s in subs if lang and s.get("LanguageCodeName", "").startswith(lang[:2])), subs[0] if subs else None)
     transcript, via = "", "browser"
     if sub:
         transcript = vtt_to_text(page.evaluate(FETCH_TEXT_JS, sub["Url"]))
@@ -68,34 +74,71 @@ def write_video(w: Writer, page, url: str, max_comments: int, community: str | N
         transcript, via = transcribe.transcribe_url(url), "browser+whisper"
     stats = item.get("stats", {})
     vid = url.rsplit("/", 1)[1]
-    w.write(Record("tiktok", "video", url, text=item.get("desc", ""), id=vid, thread_url=url,
-                   thread_title=item.get("desc", "")[:120], author=item.get("author", {}).get("uniqueId"),
-                   created=iso(item.get("createTime")), score=stats.get("diggCount"), replies=stats.get("commentCount"),
-                   views=stats.get("playCount"), transcript=transcript, community=community, via=via,
-                   extra={"shares": stats.get("shareCount"), "saves": stats.get("collectCount"),
-                          "duration": item.get("video", {}).get("duration")}))
-    n, cursor = 0, 0
+    w.write(
+        Record(
+            "tiktok",
+            "video",
+            url,
+            text=item.get("desc", ""),
+            id=vid,
+            thread_url=url,
+            thread_title=item.get("desc", "")[:120],
+            author=item.get("author", {}).get("uniqueId"),
+            created=iso(item.get("createTime")),
+            score=stats.get("diggCount"),
+            replies=stats.get("commentCount"),
+            views=stats.get("playCount"),
+            transcript=transcript,
+            community=community,
+            via=via,
+            extra={
+                "shares": stats.get("shareCount"),
+                "saves": stats.get("collectCount"),
+                "duration": item.get("video", {}).get("duration"),
+            },
+        )
+    )
+    n, cursor, seen = 0, 0, set()
     while n < max_comments:
         r = page.evaluate(COMMENTS_JS, [vid, cursor])
         if r.get("status") != 200 or not r.get("comments"):
             break
         for c in r["comments"]:
+            if c["cid"] in seen or n >= max_comments:
+                continue
+            seen.add(c["cid"])
             n += 1
-            w.write(Record("tiktok", "comment", f"{url}?comment={c['cid']}", text=c["text"], id=c["cid"], parent_id=vid,
-                           thread_url=url, thread_title=item.get("desc", "")[:120], author=c.get("author"),
-                           created=iso(c.get("created")), score=c.get("likes"), replies=c.get("replies"),
-                           lang=c.get("lang"), community=community, via="browser"))
-        cursor = r["cursor"]
-        if not r["has_more"]:
+            w.write(
+                Record(
+                    "tiktok",
+                    "comment",
+                    f"{url}?comment={c['cid']}",
+                    text=c["text"],
+                    id=c["cid"],
+                    parent_id=vid,
+                    thread_url=url,
+                    thread_title=item.get("desc", "")[:120],
+                    author=c.get("author"),
+                    created=iso(c.get("created")),
+                    score=c.get("likes"),
+                    replies=c.get("replies"),
+                    lang=c.get("lang"),
+                    community=community,
+                    via="browser",
+                )
+            )
+        if not r.get("has_more") or r.get("cursor") in (None, cursor):
             break
+        cursor = r["cursor"]
         page.wait_for_timeout(900)
     log(f"  {n:4d} comments · transcript {len(transcript.split()):4d} words · {item.get('desc', '')[:60]}")
     return n
 
 
-def collect(w: Writer, term: str, tag: bool = False, videos: int = 10, comments: int = 200,
-            whisper: bool = True) -> None:
-    with browser("pt-BR") as page:
+def collect(
+    w: Writer, term: str, tag: bool = False, videos: int = 10, comments: int = 200, whisper: bool = True, locale: str = "en-US"
+) -> None:
+    with browser(locale) as page:
         urls = list_videos(page, term, tag, videos)
         log(f"tiktok: {'#' if tag else ''}{term}: {len(urls)} videos")
         for u in urls:
@@ -105,7 +148,10 @@ def collect(w: Writer, term: str, tag: bool = False, videos: int = 10, comments:
                 log(f"  skipped {u}: {exc}")
 
 
-def collect_urls(w: Writer, urls: list[str], comments: int = 200, whisper: bool = True) -> None:
-    with browser("pt-BR") as page:
+def collect_urls(w: Writer, urls: list[str], comments: int = 200, whisper: bool = True, locale: str = "en-US") -> None:
+    with browser(locale) as page:
         for u in urls:
-            write_video(w, page, u.split("?")[0], comments, None, whisper)
+            try:
+                write_video(w, page, u.split("?")[0], comments, None, whisper)
+            except Exception as exc:
+                log(f"  skipped {u}: {exc}")
