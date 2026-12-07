@@ -41,6 +41,7 @@ Each module's docstring records what was measured on the live platform and when.
 scripts/social-listen reddit "menopause" --threads 2 --out /tmp/r.jsonl
 scripts/social-listen tiktok "menopause" --tag --videos 2 --comments 40 --out /tmp/t.jsonl
 scripts/social-listen instagram natgeo --posts 2 --out /tmp/i.jsonl
+scripts/social-listen youtube "menopause" --limit 2 --comments 20 --out /tmp/y.jsonl   # same shape for every other source
 ```
 
 Paste the final summary lines (record counts) in the PR description. CI cannot run these: datacenter IPs are blocked by the platforms.
@@ -51,7 +52,7 @@ A release changes the version in **both** `.claude-plugin/plugin.json` and `tool
 
 ## Scope
 
-In scope: reading public content for research and analysis, better coverage of the three platforms, more platforms with the same record shape, better analysis guidance in the skill.
+In scope: reading public content for research and analysis, better coverage of the sources already here, more sources with the same record shape, better analysis guidance in the skill.
 
 Out of scope: posting, liking, following or messaging; collecting private or login-only content beyond the one account the user logs in with; mass harvesting; anything aimed at identifying, tracking or contacting individuals.
 

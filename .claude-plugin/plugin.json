@@ -1,17 +1,25 @@
 {
   "name": "social-listen",
-  "description": "Read what people say on Reddit, TikTok and Instagram (posts, comments, video transcripts) without API keys, through a stealth browser, the Arctic Shift archive and local Whisper.",
-  "version": "0.2.0",
+  "description": "Read what people say across Reddit, TikTok, YouTube, X, Instagram, Threads, Facebook, Bluesky, Mastodon, Telegram, Kwai, forums, app reviews, Reclame Aqui, news, blogs and RSS (posts, comments, transcripts) without API keys.",
+  "version": "0.3.0",
   "author": {
     "name": "Tiago Botelho Santos",
     "url": "https://github.com/TiagoBotelhoSantos"
   },
   "license": "MIT",
   "keywords": [
+    "social listening",
     "reddit",
     "tiktok",
+    "youtube",
+    "twitter",
     "instagram",
-    "social listening",
+    "threads",
+    "bluesky",
+    "telegram",
+    "forums",
+    "reviews",
+    "rss",
     "research",
     "camoufox"
   ],

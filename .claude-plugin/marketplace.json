@@ -1,6 +1,6 @@
 {
   "name": "social-listen",
-  "description": "Social listening for Claude Code: Reddit, TikTok and Instagram posts, comments and video transcripts without API keys.",
+  "description": "Social listening for Claude Code: posts, comments and transcripts from 20+ social networks, forums, review sites, news and the web, no API keys.",
   "owner": {
     "name": "Tiago Botelho Santos"
   },
@@ -8,7 +8,7 @@
     {
       "name": "social-listen",
       "source": "./",
-      "description": "Reddit, TikTok and Instagram posts, comments and video transcripts for research, no API keys."
+      "description": "Posts, comments and transcripts from Reddit, TikTok, YouTube, X, Instagram, Threads, Facebook, Bluesky, Mastodon, Telegram, Kwai, forums, app reviews, news and the web, no API keys."
     }
   ]
 }

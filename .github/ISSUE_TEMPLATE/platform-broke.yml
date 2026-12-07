@@ -1,12 +1,12 @@
 name: A platform stopped working
-description: Reddit, TikTok or Instagram returns fewer results, errors or blocks
+description: A source returns fewer results, errors or blocks
 labels: ["platform-broke"]
 body:
   - type: dropdown
     id: platform
     attributes:
       label: Platform
-      options: [Reddit, TikTok, Instagram, "read <url>"]
+      options: [Reddit, TikTok, YouTube, X, Instagram, Threads, Facebook, Bluesky, Mastodon, Lemmy, Telegram, Kwai, Hacker News, Stack Exchange, Forums, App stores, Trustpilot, Reclame Aqui, Web search, News, Feeds, "read <url>"]
     validations:
       required: true
   - type: textarea

@@ -20,6 +20,21 @@ INSTAGRAM_PROFILE = HOME / "instagram-profile"
 BOTS = {"AutoModerator"}
 GONE = {"[deleted]", "[removed]", ""}
 HANDLE_IN_URL = re.compile(r"/@([^/?#]+)")
+# Where else a username sits inside a URL or an id, by site. Group 1 is the name to pseudonymize.
+NAME_IN_URL = [
+    HANDLE_IN_URL,  # tiktok, threads, youtube, mastodon (/@user@host)
+    re.compile(r"bsky\.app/profile/([^/?#]+)"),
+    re.compile(r"at://(did:[^/?#]+)"),  # Bluesky post ids carry the author's DID
+    re.compile(r"/users/([^/?#]+)/statuses"),  # Mastodon status URIs
+    re.compile(r"(?:x|twitter)\.com/(?!i/)([^/?#]+)/status"),
+]
+# Contact data people type into complaints and reviews: e-mail addresses, Brazilian CPFs and phone numbers.
+CONTACT = re.compile(
+    r"[\w.+-]+@[\w-]+\.[\w.-]+"
+    r"|\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b"
+    r"|(?:\+?55\s?)?\(?\b\d{2}\)?\s?9?\d{4}[-\s]?\d{4}\b"
+)
+CONTACT_PLATFORMS = {"reclameaqui", "googleplay", "appstore", "trustpilot"}
 
 
 def private_dir(path: Path) -> Path:
@@ -92,9 +107,10 @@ class Record:
 class Writer:
     """Appends records to a JSONL file, one line per record, flushed as it goes.
 
-    Unless keep_authors, usernames are pseudonymized: the `author` field and any /@handle in a URL become
-    a salted hash (see salt()). Deleted accounts become null and known bots keep their name, so counts of
-    distinct people stay honest. Text is not scrubbed: posts can still mention names."""
+    Unless keep_authors, usernames are pseudonymized: the `author` field and any username inside a URL or an
+    id (NAME_IN_URL) become a salted hash (see salt()). Deleted accounts become null and known bots keep their
+    name, so counts of distinct people stay honest. Text is not scrubbed, except e-mail addresses everywhere
+    and CPFs and phone numbers in complaints and reviews: posts can still mention names."""
 
     def __init__(self, path: Path, keep_authors: bool = False):
         self.path = path
@@ -110,13 +126,34 @@ class Writer:
             return name
         return pseudonym(name, self.key)
 
+    def _scrub_url(self, value: str) -> str:
+        for pattern in NAME_IN_URL:
+            value = pattern.sub(
+                lambda m: (
+                    m.group(0)[: m.start(1) - m.start(0)]
+                    + (self._hide(m.group(1)) or "deleted")
+                    + m.group(0)[m.end(1) - m.start(0) :]
+                ),
+                value,
+            )
+        return value
+
+    @staticmethod
+    def _scrub_text(text: str, contacts: bool) -> str:
+        if contacts:
+            return CONTACT.sub("[removed]", text)
+        return re.sub(r"[\w.+-]+@[\w-]+\.[\w.-]+\.[a-z]{2,}|[\w.+-]+@[\w-]+\.[a-z]{2,}", "[removed]", text)
+
     def write(self, rec: Record) -> None:
         d = asdict(rec)
         d["author"] = self._hide(d["author"])
         if not self.keep_authors:
-            for k in ("url", "thread_url"):
+            for k in ("url", "thread_url", "id", "parent_id"):
                 if d[k]:
-                    d[k] = HANDLE_IN_URL.sub(lambda m: "/@" + (self._hide(m.group(1)) or "deleted"), d[k])
+                    d[k] = self._scrub_url(d[k])
+            for k in ("text", "transcript"):
+                if d[k] and (rec.platform in CONTACT_PLATFORMS or "@" in d[k]):
+                    d[k] = self._scrub_text(d[k], rec.platform in CONTACT_PLATFORMS)
         d["collected_at"] = datetime.now(UTC).isoformat()
         if self.fh is None:
             self.path.parent.mkdir(parents=True, exist_ok=True)

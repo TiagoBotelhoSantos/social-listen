@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 (2026-12-07)
+
+From three platforms to the whole public internet, still with no API keys and no login required.
+
+- New sources: YouTube (search, channels, Shorts, transcripts, comments with replies), X (keyword discovery, profiles, posts with their visible replies; optional manual login for full replies and search), Threads, Facebook public Pages, Bluesky, Mastodon, Lemmy, Telegram public channels, Kwai, Hacker News, Stack Exchange, any forum (Discourse, Flarum, phpBB, XenForo, vBulletin, Invision, Mumsnet), Google Play and App Store reviews, Trustpilot, Reclame Aqui, web search with article text and blog comments, Google News and Bing News, RSS/Atom feeds and podcasts (transcribed).
+- Instagram: comments and keyword search now work without a login.
+- `topic` reads every source by default (`--platforms` narrows it, `--limit` and `--lang` apply to all); every source has its own command with `--urls` and, where it exists, `--account`.
+- `login x` / `login instagram`: optional manual login in a visible window.
+
 ## 0.2.0 (2026-12-07)
 
 First public release. (0.1.0 was a private preview; this version adds the changes below and the hardening from two independent reviews.)

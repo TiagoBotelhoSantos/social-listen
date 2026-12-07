@@ -1,5 +1,9 @@
-"""Instagram. Logged out: a profile's latest posts with caption, likes, comment count and the
-spoken text of Reels. Comments and hashtags exist only with a logged-in session.
+"""Instagram. Logged out: a profile's latest posts, posts found by keyword through web search, each
+post's caption, likes, top-level comments and the spoken text of Reels. A login adds hashtag pages
+and comment replies.
+
+Measured 07/12/2026 (logged-out comments, see meta_public): the logged-out GraphQL comments query
+returned 187 of a post's 311 comments and 92 of another's 248 (top-level only, no replies).
 
 Measured 07/12/2026:
 - Logged out, a profile page lists its latest 12 posts; a post page shows caption, likes and the
@@ -23,7 +27,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from . import transcribe
+from . import meta_public, transcribe
 from .common import INSTAGRAM_PROFILE, Record, Writer, browser, iso, log
 
 
@@ -221,8 +225,13 @@ def write_post(w: Writer, url: str, community: str | None, whisper: bool, page=N
         )
     )
     n = 0
+    found, via_c = [], "browser-logged-in"
     if comments and page is not None and logged_in():
-        for c in _comments_logged_in(page, url, comments):
+        found = _comments_logged_in(page, url, comments)
+    if comments and not found:
+        found, via_c = meta_public.instagram_comments_logged_out(page, url, comments), "logged-out-graphql"
+    if found:
+        for c in found:
             n += 1
             w.write(
                 Record(
@@ -237,8 +246,9 @@ def write_post(w: Writer, url: str, community: str | None, whisper: bool, page=N
                     author=c.get("author"),
                     created=iso(c.get("created")),
                     score=c.get("likes"),
+                    replies=c.get("replies"),
                     community=community,
-                    via="browser-logged-in",
+                    via=via_c,
                 )
             )
     log(
@@ -248,16 +258,25 @@ def write_post(w: Writer, url: str, community: str | None, whisper: bool, page=N
 
 
 def collect(
-    w: Writer, handles: list[str] | None = None, tag: str | None = None, posts: int = 12, comments: int = 0, whisper: bool = True
+    w: Writer,
+    handles: list[str] | None = None,
+    tag: str | None = None,
+    posts: int = 12,
+    comments: int = 0,
+    whisper: bool = True,
+    query: str | None = None,
 ) -> None:
     profile = INSTAGRAM_PROFILE if logged_in() else None
-    if (tag or comments) and not profile:
-        log("instagram: comments and hashtags need `social-listen instagram-login`; reading profiles logged out")
-        comments, tag = 0, None
-    if not tag and not handles:
+    if tag and not profile:
+        # hashtag pages need a login; a keyword search through web search finds posts without one
+        log("instagram: hashtag pages need `social-listen instagram-login`; finding posts by web search instead")
+        query, tag = query or tag.lstrip("#"), None
+    if not tag and not handles and not query:
         return
     with browser("en-US", profile=profile) as page:
         targets: list[tuple[str, str]] = []
+        if query:
+            targets += [(u, query) for u in meta_public.instagram_search(query, posts)]
         if tag:
             targets += [(u, "#" + tag.lstrip("#")) for u in hashtag_posts(page, tag, posts)]
         for h in handles or []:

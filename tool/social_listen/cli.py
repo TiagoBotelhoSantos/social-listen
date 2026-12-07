@@ -1,4 +1,4 @@
-"""social-listen: what people say on Reddit, TikTok and Instagram, as one JSONL file.
+"""social-listen: what people say across social networks, forums, reviews, news and the web, as one JSONL file.
 
 Every record has the same fields on every platform (see common.Record). Usernames are pseudonymized (salted
 hash) unless --keep-authors is given.
@@ -7,6 +7,8 @@ hash) unless --keep-authors is given.
 from __future__ import annotations
 
 import argparse
+import importlib
+import inspect
 import shutil
 import subprocess
 import sys
@@ -35,9 +37,111 @@ def positive(v: str) -> int:
     return n
 
 
+# Sources with the same shape: collect(w, query, limit, comments, **options), collect_urls(w, urls, comments) and,
+# where it exists, a per-account reader. name -> (module, help, account function, what the account is)
+SOURCES = {
+    "youtube": ("youtube", "YouTube search: videos, transcripts and comments", "collect_channel", "channel"),
+    "x": ("x", "X (Twitter): posts and replies", "collect_user", "profile"),
+    "threads": ("threads", "Threads: posts and replies", "collect_user", "profile"),
+    "facebook": ("facebook", "Facebook public Pages: posts and comments", "collect_page", "page"),
+    "bluesky": ("bluesky", "Bluesky: posts and replies", "collect_user", "profile"),
+    "mastodon": ("mastodon", "Mastodon hashtags: posts and replies", None, None),
+    "lemmy": ("lemmy", "Lemmy: posts and comments", None, None),
+    "telegram": ("telegram", "Telegram public channels: posts and comments", "collect_channel", "channel"),
+    "kwai": ("kwai", "Kwai: videos and their spoken text", "collect_user", "profile"),
+    "hackernews": ("hackernews", "Hacker News: stories and comment trees", None, None),
+    "stackexchange": ("stackexchange", "Stack Exchange: questions, answers and comments", None, None),
+    "forums": ("forums", "any forum (Discourse, phpBB, XenForo, vBulletin...): threads and replies", None, None),
+    "web": ("web", "web search: pages and blog posts with their comments", "crawl_site", "site"),
+    "news": ("news", "Google News and Bing News: articles", None, None),
+    "feeds": ("feeds", "RSS, Atom, podcasts and blogs by URL (podcasts are transcribed)", None, None),
+    "reviews": ("reviews", "Google Play and App Store reviews of an app", "collect_trustpilot", "trustpilot domain"),
+    "reclameaqui": ("reclameaqui", "Reclame Aqui: complaints about a company and its replies", None, None),
+}
+# What `topic` reads when --platforms is not given: everything that takes a free-text topic.
+TOPIC_DEFAULT = (
+    "reddit,tiktok,youtube,x,instagram,threads,facebook,bluesky,mastodon,lemmy,telegram,kwai,hackernews,forums,web,news"
+)
+LANG_FROM_LOCALE = {"pt": "pt", "en": "en", "es": "es", "fr": "fr", "de": "de", "it": "it"}
+
+
+def _call(fn, *args, **options):
+    """Call fn with only the options it accepts, so one CLI can drive collectors with different knobs."""
+    params = inspect.signature(fn).parameters
+    if not any(p.kind is p.VAR_KEYWORD for p in params.values()):
+        options = {k: v for k, v in options.items() if k in params}
+    return fn(*args, **{k: v for k, v in options.items() if v is not None})
+
+
+SINCE = {"d": "day", "w": "week", "m": "month", "y": "year"}
+
+
+def _options(a) -> dict:
+    # --lang wins; otherwise a non-default --locale (pt-BR) implies the language. The default locale implies
+    # nothing, so a run without flags does not filter out posts in other languages.
+    lang = getattr(a, "lang", None)
+    locale = getattr(a, "locale", None)
+    if not lang and locale and locale != "en-US":
+        lang = LANG_FROM_LOCALE.get(locale.split("-")[0].lower())
+    lang = lang.split("-")[0].lower() if lang else None
+    since = getattr(a, "since", None)
+    opts = {
+        "lang": lang,
+        "since": SINCE.get(since, since),
+        "site": getattr(a, "site", None),
+        "sort": getattr(a, "sort", None),
+        "country": getattr(a, "country", None),
+        "cookies_from_browser": getattr(a, "cookies_from_browser", None),
+        "whisper": False if getattr(a, "no_whisper", False) else None,
+        "shorts": True if getattr(a, "shorts", False) else None,
+    }
+    for name in ("instances", "forums", "sites", "channels"):
+        v = getattr(a, name, None)
+        opts[name] = v.split(",") if v else None
+    if getattr(a, "cmd", None) == "reclameaqui":  # its order is called status: LATEST, ANSWERED, EVALUATED, SOLVED
+        opts["status"] = opts.pop("sort")
+    if opts["whisper"] is False:
+        opts["transcribe_audio"] = False  # the feeds module's name for it
+    return opts
+
+
+def cmd_source(a):
+    module, _help, account_fn, _what = SOURCES[a.cmd]
+    mod = importlib.import_module(f".{module}", __package__)
+    a.account = getattr(a, "account", None)
+    name = a.cmd + "-" + (a.term or a.account or "urls")
+    w = Writer(out_path(a, name), a.keep_authors)
+    opts = _options(a)
+    if not (a.urls or a.account or a.term):
+        raise SystemExit(f"{a.cmd}: give a search term, --urls or --account")
+    if a.account and not account_fn:
+        raise SystemExit(f"{a.cmd}: --account is not supported")
+    try:
+        if a.urls:
+            _call(mod.collect_urls, w, a.urls, a.comments, limit=a.limit, **opts)
+        elif a.account:
+            _call(getattr(mod, account_fn), w, a.account, a.limit, a.comments, **opts)
+        else:
+            _call(mod.collect, w, a.term, a.limit, a.comments, **opts)
+    except Exception as exc:  # keep what was written and say why it stopped
+        log(f"{a.cmd}: stopped: {type(exc).__name__}: {exc}")
+    finally:
+        w.close()
+    print(w.summary())
+
+
+def cmd_login(a):
+    mod = {"instagram": instagram}.get(a.site) or importlib.import_module(f".{a.site}", __package__)
+    mod.login()
+
+
 def cmd_topic(a):
+    platforms = set((TOPIC_DEFAULT if a.platforms == "all" else a.platforms).split(","))
+    unknown = platforms - set(SOURCES) - {"reddit", "tiktok", "instagram"}
+    if unknown:
+        raise SystemExit(f"topic: unknown platforms {', '.join(sorted(unknown))}")
     w = Writer(out_path(a, a.term), a.keep_authors)
-    platforms = set(a.platforms.split(","))
+    opts = _options(a)
     try:
         steps = []
         if "reddit" in platforms:
@@ -52,11 +156,18 @@ def cmd_topic(a):
                         lambda: tiktok.collect(w, a.tiktok_tag, True, a.videos, a.comments, not a.no_whisper, a.locale),
                     )
                 )
-        if "instagram" in platforms and (a.instagram or a.instagram_tag):
+        if "instagram" in platforms:
             handles = a.instagram.split(",") if a.instagram else None
             steps.append(
-                ("instagram", lambda: instagram.collect(w, handles, a.instagram_tag, a.posts, a.comments, not a.no_whisper))
+                (
+                    "instagram",
+                    lambda: instagram.collect(w, handles, a.instagram_tag, a.posts, a.comments, not a.no_whisper, query=a.term),
+                )
             )
+        for name in SOURCES:
+            if name in platforms:
+                mod = importlib.import_module(f".{SOURCES[name][0]}", __package__)
+                steps.append((name, lambda mod=mod: _call(mod.collect, w, a.term, a.limit, a.comments, **opts)))
         for name, step in steps:
             try:  # one blocked platform must not stop the others
                 step()
@@ -114,9 +225,9 @@ def cmd_tiktok(a):
 
 
 def cmd_instagram(a):
-    if not (a.urls or a.handles or a.tag):
-        raise SystemExit("instagram: give profiles, --tag or --urls")
-    w = Writer(out_path(a, "instagram-" + (a.tag or ",".join(a.handles or []) or "posts")), a.keep_authors)
+    if not (a.urls or a.handles or a.tag or a.search):
+        raise SystemExit("instagram: give profiles, --search, --tag or --urls")
+    w = Writer(out_path(a, "instagram-" + (a.search or a.tag or ",".join(a.handles or []) or "posts")), a.keep_authors)
     try:
         if a.urls:
             with instagram.browser("en-US", profile=INSTAGRAM_PROFILE if instagram.logged_in() else None) as page:
@@ -126,7 +237,7 @@ def cmd_instagram(a):
                     except Exception as exc:
                         log(f"  skipped {u}: {exc}")
         else:
-            instagram.collect(w, a.handles, a.tag, a.posts, a.comments, not a.no_whisper)
+            instagram.collect(w, a.handles, a.tag, a.posts, a.comments, not a.no_whisper, query=a.search)
     finally:
         w.close()
     print(w.summary())
@@ -149,7 +260,7 @@ def cmd_doctor(_a):
         "ffmpeg (transcripts)": bool(shutil.which("ffmpeg")),
         "whisper.cpp (transcripts)": bool(transcribe.whisper_bin()),
         "whisper model (transcripts)": bool(transcribe.model_path()),
-        "instagram login (comments, hashtags)": instagram.logged_in(),
+        "instagram login (optional: hashtag pages, replies)": instagram.logged_in(),
     }
     for k, v in checks.items():
         print(f"{'ok ' if v else '-- '} {k}")
@@ -167,15 +278,21 @@ def main(argv=None):
         p.add_argument("--keep-authors", action="store_true", help="keep usernames instead of a salted hash")
         return p
 
-    p = common(sub.add_parser("topic", help="one topic across Reddit, TikTok and Instagram"))
+    p = common(sub.add_parser("topic", help="one topic across every source at once"))
     p.add_argument("term")
-    p.add_argument("--platforms", default="reddit,tiktok,instagram")
+    p.add_argument(
+        "--platforms",
+        default="all",
+        help=f"comma list (default all: {TOPIC_DEFAULT}); also reviews, reclameaqui, stackexchange",
+    )
+    p.add_argument("--limit", type=positive, default=10, help="posts, videos or articles per source (other sources)")
+    p.add_argument("--lang", help="language code for search and news, e.g. pt (default from --locale)")
     p.add_argument("--subreddits", help="comma list; default searches all of Reddit")
     p.add_argument("--threads", type=positive, default=10, help="Reddit threads per search")
     p.add_argument("--videos", type=positive, default=10, help="TikTok videos per search")
     p.add_argument("--tiktok-tag", help="also read this TikTok hashtag")
     p.add_argument("--instagram", help="comma list of Instagram profiles to read")
-    p.add_argument("--instagram-tag", help="Instagram hashtag (needs instagram-login)")
+    p.add_argument("--instagram-tag", help="Instagram hashtag (logged out: found through web search)")
     p.add_argument("--posts", type=positive, default=12, help="Instagram posts per profile or hashtag")
     p.add_argument("--comments", type=int, default=200, help="max comments per video or post")
     p.add_argument("--no-whisper", action="store_true", help="skip local speech-to-text")
@@ -214,18 +331,55 @@ def main(argv=None):
     p.add_argument("--locale", default="en-US", help="browser language, e.g. pt-BR (default en-US)")
     p.set_defaults(fn=cmd_tiktok)
 
-    p = common(sub.add_parser("instagram", help="Instagram profiles, a hashtag (logged in) or post URLs"))
+    p = common(sub.add_parser("instagram", help="Instagram profiles, a keyword, a hashtag or post URLs"))
     p.add_argument("handles", nargs="*")
+    p.add_argument("--search", help="keyword: posts found through web search, no login")
     p.add_argument("--tag")
     p.add_argument("--urls", nargs="+")
     p.add_argument("--posts", type=positive, default=12)
-    p.add_argument("--comments", type=int, default=0, help="max comments per post (needs instagram-login)")
+    p.add_argument("--comments", type=int, default=100, help="max comments per post (top-level without a login)")
     p.add_argument("--no-whisper", action="store_true")
     p.set_defaults(fn=cmd_instagram)
 
-    sub.add_parser("instagram-login", help="one-time manual login, secondary account").set_defaults(
+    sub.add_parser("instagram-login", help="optional one-time manual login (hashtag pages, replies)").set_defaults(
         fn=lambda a: instagram.login()
     )
+
+    for name, (_module, help_text, account_fn, account_what) in SOURCES.items():
+        p = common(sub.add_parser(name, help=help_text))
+        p.add_argument("term", nargs="?", help="what to search for" if name != "feeds" else "feed or site URLs, space-separated")
+        p.add_argument("--urls", nargs="+", help="specific post, video, thread or article URLs")
+        if account_fn:
+            p.add_argument("--account", help=f"read one {account_what} instead of searching")
+        p.add_argument("--limit", type=positive, default=10, help="posts, videos, threads or articles")
+        p.add_argument("--comments", type=int, default=100, help="max comments or replies per item")
+        p.add_argument("--lang", help="language code, e.g. pt or en")
+        if name in ("web", "news"):
+            p.add_argument("--since", choices=["d", "w", "m", "y"], help="only results from the last day, week, month or year")
+        if name == "web":
+            p.add_argument("--site", help="only this domain")
+        if name in ("bluesky", "lemmy", "stackexchange", "reviews", "reclameaqui"):
+            p.add_argument("--sort", help="source-specific order (see the module docstring)")
+        if name in ("mastodon", "lemmy"):
+            p.add_argument("--instances", help="comma list of instance hosts")
+        if name == "forums":
+            p.add_argument("--forums", help="comma list of forum base URLs to search")
+        if name == "stackexchange":
+            p.add_argument("--sites", help="comma list of Stack Exchange sites")
+        if name == "telegram":
+            p.add_argument("--channels", help="comma list of channels to read instead of discovering them")
+        if name == "reviews":
+            p.add_argument("--country", help="store country, e.g. br or us")
+        if name in ("youtube", "kwai", "feeds"):
+            p.add_argument("--no-whisper", action="store_true", help="skip local speech-to-text")
+        if name == "youtube":
+            p.add_argument("--shorts", action="store_true", help="only Shorts")
+            p.add_argument("--cookies-from-browser", help="optional: pass a browser name to yt-dlp if YouTube asks to sign in")
+        p.set_defaults(fn=cmd_source)
+
+    p = sub.add_parser("login", help="optional one-time manual login in a visible window (x, instagram)")
+    p.add_argument("site", choices=["x", "instagram"])
+    p.set_defaults(fn=cmd_login)
 
     p = sub.add_parser("read", help="any page as markdown through the stealth browser")
     p.add_argument("url")
