@@ -16,13 +16,17 @@ BLOCKED = ("blocked by network security", "Just a moment", "Verify you are human
 def _private_host(host: str) -> bool:
     """Refuse local and private-network addresses, so a page or a prompt cannot make the browser read
     this machine's files or internal services."""
-    if host in ("localhost", "") or host.endswith(".local") or host.endswith(".internal"):
+    host = host.strip("[]").lower()
+    if host in ("localhost", "") or host.endswith((".localhost", ".local", ".internal")):
         return True
     try:
-        addr = ipaddress.ip_address(socket.gethostbyname(host))
-    except (OSError, ValueError):
-        return False
-    return addr.is_private or addr.is_loopback or addr.is_link_local or addr.is_reserved
+        addrs = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            addrs = [ipaddress.ip_address(i[4][0].split("%")[0]) for i in socket.getaddrinfo(host, None)]
+        except OSError:
+            return True  # cannot resolve: refuse rather than guess
+    return not addrs or any(not a.is_global for a in addrs)
 
 
 def read(url: str, locale: str = "en-US", wait_ms: int = 5000) -> tuple[str, bool]:

@@ -98,7 +98,7 @@ Every record has the same fields, whatever the platform (illustrative example):
 
 Every record also has `id`, `lang`, `transcript` (filled for videos), `extra` (shares, saves, duration) and `collected_at`.
 
-**Usernames are pseudonymized by default.** The `author` field and any `@handle` inside a URL become a hash salted with a secret kept on your machine, so the same person gets the same code within your data (you can count distinct people) but the code cannot be reversed by hashing a list of usernames. Deleted accounts become `null`; bots such as AutoModerator keep their name. The text itself is not changed: posts can mention names. Pass `--keep-authors` to keep usernames.
+**Usernames are pseudonymized by default.** The `author` field and any `@handle` inside a URL become a hash salted with a secret kept on your machine, so the same person gets the same code within your data (you can count distinct people) but the code cannot be reversed by hashing a list of usernames. Deleted accounts become `null`; bots such as AutoModerator keep their name. Not changed: the text (posts can mention names) and `community`, which holds the subreddit, hashtag or Instagram profile you asked for. Pass `--keep-authors` to keep usernames.
 
 ## How it works
 
@@ -122,7 +122,7 @@ flowchart LR
 - **TikTok's** comment button is covered by a pop-up in automated browsers, so the tool asks for the comments the way the page itself does, from inside the page.
 - **[yt-dlp](https://github.com/yt-dlp/yt-dlp)** and **[whisper.cpp](https://github.com/ggml-org/whisper.cpp)** turn videos into text on your machine. No transcription service is used.
 
-**What leaves your machine:** requests to Reddit, TikTok and Instagram (as any visit would), thread IDs and search terms to Arctic Shift, and a public-IP lookup Camoufox uses to match the browser's time zone and language to your connection. Collected data is written only to your disk.
+**What leaves your machine:** visits to Reddit, TikTok, Instagram and any page you `read` (as a browser would make); subreddit names, title keywords, dates and thread IDs to Arctic Shift; a public-IP lookup Camoufox uses to match the browser's time zone to your connection; and, on the first run only, downloads from PyPI, GitHub (the browser) and Hugging Face (the optional Whisper model). Collected data is written only to your disk.
 
 ## Commands
 
@@ -187,7 +187,7 @@ This tool reads public pages with a browser built to avoid bot detection. Automa
 | Symptom | What to do |
 |---|---|
 | `blocked by network security` on Reddit | The tool warms up and retries by itself. If it persists, you are on a network Reddit distrusts (VPN, cloud server, some offices); try a home connection. |
-| `arctic-shift ... Timeout. Maybe slow down a bit` | The archive is busy. The tool retries 3 times, then falls back to the browser (searches) or skips and reports the date window (history). For history runs lower `--window-days`, e.g. 7. |
+| `arctic-shift ... Timeout. Maybe slow down a bit` | The archive is busy. The tool retries 3 times, then falls back to the browser (threads) or skips and reports the date window (history). For history runs lower `--window-days`, e.g. 7. |
 | TikTok returns 0 videos | Try the hashtag (`--tag`) as well as the search, or another term. TikTok login is not supported. |
 | Transcripts are empty | Run `social-listen doctor`; install ffmpeg, whisper.cpp and the model as in [Quick start](#quick-start). |
 | Instagram says it needs a login | Expected for comments and hashtags. See [Instagram comments and hashtags](#instagram-comments-and-hashtags). |

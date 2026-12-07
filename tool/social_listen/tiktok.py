@@ -57,6 +57,7 @@ def list_videos(page, term: str, tag: bool, limit: int) -> list[str]:
 
 
 def write_video(w: Writer, page, url: str, max_comments: int, community: str | None, whisper: bool) -> int:
+    url = url.split("?")[0].rstrip("/")
     page.goto(url, wait_until="domcontentloaded")
     page.wait_for_timeout(5000)
     raw = page.eval_on_selector("#__UNIVERSAL_DATA_FOR_REHYDRATION__", "e => e.textContent")

@@ -33,11 +33,14 @@ def salt() -> bytes:
     """Per-install secret mixed into author hashes, so a hash cannot be reversed by hashing a list of
     known usernames, and two people's datasets cannot be joined on it."""
     f = HOME / "salt"
-    if not f.exists():
+    value = f.read_text().strip() if f.exists() else ""
+    if not value:
         private_dir(HOME)
-        f.write_text(secrets.token_hex(16))
-        os.chmod(f, 0o600)
-    return f.read_text().strip().encode()
+        value = secrets.token_hex(16)
+        fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as fh:
+            fh.write(value)
+    return value.encode()
 
 
 def pseudonym(name: str, key: bytes) -> str:

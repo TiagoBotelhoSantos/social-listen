@@ -139,6 +139,23 @@ def test_read_refuses_local_addresses():
 
     from social_listen.read import read
 
-    for url in ("file:///etc/passwd", "http://localhost:8080/", "http://127.0.0.1/", "http://169.254.169.254/latest/"):
+    for url in (
+        "file:///etc/passwd",
+        "http://localhost:8080/",
+        "http://127.0.0.1/",
+        "http://169.254.169.254/latest/",
+        "http://[::1]/",
+        "http://[::ffff:127.0.0.1]/",
+        "http://[fd00::1]/",
+        "http://[fe80::1]/",
+        "http://10.0.0.1/",
+        "http://no-such-host.invalid/",
+    ):
         with pytest.raises(SystemExit):
             read(url)
+
+
+def test_reddit_thread_rejects_non_thread_urls(tmp_path, monkeypatch):
+    monkeypatch.setattr(common, "HOME", tmp_path / "home")
+    w = Writer(tmp_path / "o.jsonl")
+    assert reddit.write_thread(w, "/https://redd.it/abc") is None

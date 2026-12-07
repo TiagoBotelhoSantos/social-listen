@@ -50,6 +50,14 @@ def transcribe_url(url: str, language: str = "auto") -> str:
     """Return the spoken text of a video URL, or '' when it cannot be done."""
     if not available():
         return ""
+    try:
+        return _transcribe(url, language)
+    except subprocess.TimeoutExpired:
+        log(f"  transcription timed out for {url}")
+        return ""
+
+
+def _transcribe(url: str, language: str) -> str:
     with tempfile.TemporaryDirectory() as tmp:
         audio = Path(tmp) / "a"
         dl = subprocess.run(

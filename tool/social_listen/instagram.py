@@ -35,15 +35,18 @@ def logged_in() -> bool:
         return False
     with tempfile.TemporaryDirectory() as tmp:
         copy = Path(tmp) / "c.sqlite"  # the browser may hold a lock on the original
-        shutil.copy(db, copy)
         try:
+            shutil.copy(db, copy)
+            wal = db.with_name(db.name + "-wal")  # a fresh login may still sit in the write-ahead log
+            if wal.exists():
+                shutil.copy(wal, copy.with_name(copy.name + "-wal"))
             con = sqlite3.connect(copy)
             row = con.execute(
                 "select 1 from moz_cookies where name = 'sessionid' and host like '%instagram.com' "
                 "and (expiry = 0 or expiry > strftime('%s','now') or expiry > strftime('%s','now') * 1000) limit 1"
             ).fetchone()
             con.close()
-        except sqlite3.Error:
+        except (sqlite3.Error, OSError):
             return False
     return row is not None
 
@@ -249,10 +252,10 @@ def collect(
 ) -> None:
     profile = INSTAGRAM_PROFILE if logged_in() else None
     if (tag or comments) and not profile:
-        log("instagram: comments and hashtags need `social-listen instagram-login`; reading logged out")
-        comments = 0
-        if tag:
-            return
+        log("instagram: comments and hashtags need `social-listen instagram-login`; reading profiles logged out")
+        comments, tag = 0, None
+    if not tag and not handles:
+        return
     with browser("en-US", profile=profile) as page:
         targets: list[tuple[str, str]] = []
         if tag:

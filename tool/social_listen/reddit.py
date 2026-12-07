@@ -149,8 +149,12 @@ def thread_from_browser(page, path: str):
 
 def write_thread(w: Writer, path: str, page=None, prefer_browser=False) -> int | None:
     """Write a thread's post and comments; return how many comments, or None if it could not be read."""
-    url = "https://www.reddit.com" + path
     pid = post_id(path)
+    if not pid:
+        log(f"  not a Reddit thread URL: {path}")
+        return None
+    path = path.split("?")[0].rstrip("/") + "/"
+    url = "https://www.reddit.com" + path
     post = comments = None
     if not prefer_browser and pid:
         post, comments = thread_from_archive(pid)
@@ -283,6 +287,8 @@ def archive(
         if term:
             params["title"] = term
         posts = arctic("posts/search", params)
+        if posts and len(posts) >= 100:
+            log(f"  window {params['after']}..{params['before']} has 100+ posts; lower --window-days to get them all")
         if posts is None:
             failed += 1
             log(f"  window {params['after']}..{params['before']} failed, skipped")
