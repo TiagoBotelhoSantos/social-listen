@@ -1,8 +1,8 @@
 [project]
 name = "social-listen"
-version = "0.4.0"
+version = "0.4.1"
 description = "Read what people say across social networks, video, forums, reviews, news and the web: posts, comments and transcripts, no API keys."
-requires-python = ">=3.11"
+requires-python = ">=3.11,<3.15"  # Camoufox fingerprint data fails to decode on 3.15 (base85, 07/12/2026)
 license = "MIT"
 authors = [{ name = "Tiago Botelho Santos" }]
 dependencies = [
@@ -16,6 +16,7 @@ dependencies = [
     "beautifulsoup4>=4.12",
     "google-play-scraper>=1.2",
     "dateparser>=1.2",
+    "py3langid>=0.3",
 ]
 
 [project.urls]

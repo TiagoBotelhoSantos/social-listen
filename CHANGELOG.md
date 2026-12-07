@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1 (2026-12-07)
+
+- `lang` is filled for every source: where the source does not say, it is detected from the text (py3langid, kept only at 90%+ confidence: 99.5% right on 1,288 records whose language the source stated). Detected values carry `extra.lang_detected`; very short texts stay `null`.
+- Python is pinned below 3.15: on a Mac whose newest Python was 3.15 (GitHub's macOS runner), the first install picked it and the browser failed to start (Camoufox's fingerprint data does not decode there). Found by the new install workflow; Linux passed every step.
+
 ## 0.4.0 (2026-12-07)
 
 - Reruns add only what is new: an item the output file already has is not written again.

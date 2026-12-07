@@ -57,7 +57,7 @@ Search in the language of the people you want to hear, with the matching `--lang
 
 ## The file
 
-One JSON object per line, same fields on every source: `platform`, `type` (post/comment/video/article/review), `url`, `text`, `transcript` (videos, podcasts), `thread_title`, `thread_url`, `parent_id`, `author` (pseudonym `anon-…`; deleted accounts null; bots keep their name; @mentions in text are pseudonymized too), `id`, `lang` (two letters, null where the source does not say), `created` (ISO UTC, or `YYYY-MM-DD` when only the day is known), `score` (upvotes, likes or stars), `replies`, `views`, `community` (subreddit, #tag, @profile, forum, app, company, site), `via` (how it was read), `query` (what it was collected for), `run`, `collected_at`, `extra`.
+One JSON object per line, same fields on every source: `platform`, `type` (post/comment/video/article/review), `url`, `text`, `transcript` (videos, podcasts), `thread_title`, `thread_url`, `parent_id`, `author` (pseudonym `anon-…`; deleted accounts null; bots keep their name; @mentions in text are pseudonymized too), `id`, `lang` (two letters, from the source or detected from the text; null for very short texts), `created` (ISO UTC, or `YYYY-MM-DD` when only the day is known), `score` (upvotes, likes or stars), `replies`, `views`, `community` (subreddit, #tag, @profile, forum, app, company, site), `via` (how it was read), `query` (what it was collected for), `run`, `collected_at`, `extra`.
 
 Next to it, `<file>.runs.json` logs every run: command, version, options, records per source, errors, and what was left out (duplicates, outside the dates, excluded words). Read it before analyzing: it tells which sources failed or came back thin.
 

@@ -188,3 +188,19 @@ def test_after_reaches_search_engines_as_their_nearest_window():
 
     a = _ns(cmd="web", after=(date.today() - timedelta(days=5)).isoformat())
     assert cli._options(a)["since"] == "week"
+
+
+def test_writer_fills_a_missing_language_only_when_sure(tmp_path: Path):
+    import json
+
+    w = Writer(tmp_path / "o.jsonl")
+    w.write(
+        Record("reddit", "comment", "https://e.com/1", text="Eu sinto muito calor à noite e não consigo dormir direito.", id="1")
+    )
+    w.write(Record("reddit", "comment", "https://e.com/2", text="ok", id="2"))
+    w.write(Record("news", "article", "https://e.com/3", text="Some English text here about sleep.", id="3", lang="pt-BR"))
+    w.close()
+    rows = [json.loads(x) for x in (tmp_path / "o.jsonl").read_text().splitlines()]
+    assert rows[0]["lang"] == "pt" and rows[0]["extra"]["lang_detected"] is True
+    assert rows[1]["lang"] is None
+    assert rows[2]["lang"] == "pt" and "lang_detected" not in rows[2]["extra"]  # the source's word wins
